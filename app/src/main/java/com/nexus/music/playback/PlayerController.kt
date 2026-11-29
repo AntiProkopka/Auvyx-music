@@ -291,9 +291,9 @@ class PlayerController internal constructor(
     private fun playTrackVariant(track: TrackEntity, overrides: SoundOverrides?) {
         if (!track.hasEnabledSource) return
         withController { controller ->
-            clearPlaybackOverrides()
-            soundProfiles.selectVariant(track.id, overrides)
             val id = track.id.toString()
+            if (controller.currentMediaItem?.mediaId != id || overrides != null) clearPlaybackOverrides()
+            soundProfiles.selectVariant(track.id, overrides)
             val current = controller.currentMediaItemIndex
             if (controller.currentMediaItem?.mediaId != id) {
                 val existing = (0 until controller.mediaItemCount).firstOrNull { controller.getMediaItemAt(it).mediaId == id }
