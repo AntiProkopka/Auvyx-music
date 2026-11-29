@@ -479,7 +479,9 @@ class PlayerController internal constructor(
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
         display.artworkUri?.let { metadata.setArtworkUri(Uri.parse(it)) }
 
-        val mediaUri = if (track.source in setOf("spotify", "youtube")) {
+        val mediaUri = if (track.source == "moment") {
+            Uri.parse(requireNotNull(track.momentAudioUri))
+        } else if (track.source in setOf("spotify", "youtube")) {
             val scheme = if (track.source == "spotify") "auvyx-spotify" else "auvyx-yt"
             Uri.Builder().scheme(scheme).authority("track").appendPath(track.sourceId)
                 .appendQueryParameter("duration", (if (track.source == "spotify" && track.uri.startsWith("https:")) 0L else track.durationMs).toString()).build()
@@ -497,8 +499,13 @@ class PlayerController internal constructor(
             .setMediaId(track.id.toString())
             .setUri(mediaUri)
             .setMediaMetadata(metadata.build())
-        if (track.source == "soundcloud") {
+        if (track.source == "soundcloud" || mediaUri.scheme == "auvyx-sc") {
             builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        if (track.source == "moment") {
+            builder.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(requireNotNull(track.momentStartMs))
+                .setEndPositionMs(requireNotNull(track.momentEndMs)).build())
         }
         return builder.build()
     }

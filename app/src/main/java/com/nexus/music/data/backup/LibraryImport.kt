@@ -36,18 +36,27 @@ internal object LibraryImport {
             val dao = db.trackDao()
             val sql = db.openHelper.writableDatabase
             val existing = dao.getAll().associateBy { it.uri }.toMutableMap()
-            for (row in tables.rows("tracks")) {
+            for (row in tables.rows("tracks").sortedBy { it.getString("source") == "moment" }) {
                 val old = row.getLong("id")
                 val source = row.getString("source")
                 val path = row.getString("uri")
                 require(old > 0 && old !in tracks)
-                require(source in setOf("local","soundcloud","spotify","youtube"))
+                require(source in setOf("local","soundcloud","spotify","youtube","moment"))
                 if (source == "local") require(Uri.parse(path).scheme == "content")
-                val item = TrackEntity(uri = path, title = row.getString("title"), artist = row.getString("artist"),
+                var item = TrackEntity(uri = path, title = row.getString("title"), artist = row.getString("artist"),
                     album = row.getString("album"), addedAt = row.getLong("addedAt"), durationMs = row.getLong("durationMs"),
                     isFavorite = row.getInt("isFavorite") == 1, source = source, sourceId = row.text("sourceId") ?: path.takeIf { source == "local" },
                     sourceUrl = row.text("sourceUrl"), artistId = row.text("artistId"),
                     artworkUri = row.text("artworkUri")?.takeIf { it.startsWith("https://") })
+                if (source == "moment") {
+                    val parentId = tracks.getValue(row.getLong("momentSourceId"))
+                    val original = dao.getByIds(listOf(parentId)).single()
+                    val moment = TrackMoment(requireNotNull(item.sourceId), parentId,
+                        row.getLong("momentStartMs"), row.getLong("momentEndMs"), item.title)
+                    require(path == "auvyx-moment://track/${moment.id}")
+                    val virtual = favoriteMomentTrack(original, moment)
+                    item = virtual.copy(addedAt = item.addedAt, isFavorite = item.isFavorite)
+                }
                 val prior = existing[path] ?: item.sourceId?.let { dao.getBySourceId(source, it) }
                 val id = prior?.id ?: dao.insertOrIgnore(item)
                 require(id > 0)

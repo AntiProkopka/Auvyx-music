@@ -51,7 +51,7 @@ class LibraryRepository(
         ids.chunked(500).forEach { chunk ->
             val removed = db.trackDao().getByIds(chunk)
             db.trackDao().deleteByIds(chunk)
-            removed.mapNotNull { it.artworkUri?.let { value -> Uri.parse(value) } }
+            removed.filter { it.source != "moment" }.mapNotNull { it.artworkUri?.let { value -> Uri.parse(value) } }
                 .filter { it.scheme == "file" }
                 .forEach { uri ->
                     runCatching {

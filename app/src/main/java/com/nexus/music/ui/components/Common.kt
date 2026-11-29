@@ -123,7 +123,7 @@ fun TrackRow(
         },
         supportingContent = {
             Text(
-                text = "${track.artist} • ${formatTime(track.durationMs)}",
+                text = "${track.artist} • ${if (track.source == "moment") "Moment • " else ""}${formatTime(track.durationMs)}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,

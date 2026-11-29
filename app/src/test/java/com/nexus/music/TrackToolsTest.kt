@@ -73,6 +73,26 @@ class TrackToolsTest {
         } finally { db.close() }
     }
 
+    @Test fun favoriteMomentHasIndependentIdentityAndNeverDeletesOriginal() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), NexusDatabase::class.java).build()
+        try {
+            val dao = db.trackDao()
+            val id = dao.insertOrIgnore(TrackEntity(uri = "content://test/source", title = "Full song",
+                artist = "Artist", album = "", addedAt = 1, durationMs = 4000))
+            val source = dao.getByIds(listOf(id)).single()
+            val moment = TrackMoment("moment-id", id, 1000, 2500, "My moment")
+            val virtualId = dao.saveFavoriteMoment(source, moment)
+            assertNotEquals(id, virtualId)
+            val virtual = dao.observeFavorites().first().single()
+            assertEquals(1500L, virtual.durationMs)
+            assertEquals(id, virtual.momentSourceId)
+            assertEquals(source.uri, virtual.momentAudioUri)
+            assertEquals(virtualId, dao.saveFavoriteMoment(source, moment))
+            dao.deleteByIds(listOf(virtualId))
+            assertEquals(listOf(id), dao.getAll().map { it.id })
+        } finally { db.close() }
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),

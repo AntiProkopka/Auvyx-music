@@ -55,6 +55,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     internal val trackTools = db.trackTools()
     internal val smartCollections = db.smartCollections()
     internal val soundVersions = db.soundVersions()
+    internal fun saveFavoriteMoment(track: TrackEntity, moment: com.nexus.music.data.db.TrackMoment) = saveTrackTools {
+        val raw = db.trackDao().getByIds(listOf(track.id)).single()
+        db.trackDao().saveFavoriteMoment(raw, moment)
+        messages.emit("Момент добавлен в избранное как композиция")
+    }
     internal fun originalTrack(id: Long) = db.trackDao().observeTrack(id)
     internal fun savePersonalMetadata(id: Long, title: String?, artist: String?, album: String?, artwork: String?) = saveTrackTools {
         db.trackDao().setPersonalMetadata(id, title, artist, album, artwork)
@@ -625,7 +630,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     nexus.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     nexus.contentResolver.openAssetFileDescriptor(uri, "r")!!.use { }
                 }
-                db.trackDao().relink(t.id, uri.toString())
+                db.withTransaction {
+                    db.trackDao().relink(t.id, uri.toString())
+                    db.trackDao().relinkMoments(t.id, uri.toString())
+                }
             }.onFailure { messages.tryEmit("Не удалось привязать файл. Проверь доступ и дубликаты.") }
         }
     }
@@ -633,8 +641,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteTrack(t: TrackEntity) {
         viewModelScope.launch {
             try {
+                val derived = db.trackDao().momentTrackIds(t.id)
                 nexus.offline.remove(t) { library.deleteTracks(listOf(t.id)) }
-                player.removeTracks(setOf(t.id))
+                player.removeTracks((derived + t.id).toSet())
                 messages.tryEmit("Трек удалён из медиатеки")
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel

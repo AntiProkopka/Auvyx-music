@@ -18,7 +18,7 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE isFavorite = 1 ORDER BY title COLLATE NOCASE")
     fun observeFavorites(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE source = 'local' AND (COALESCE(personalTitle,title) LIKE '%' || :q || '%' OR COALESCE(personalArtist,artist) LIKE '%' || :q || '%' OR COALESCE(personalAlbum,album) LIKE '%' || :q || '%') ORDER BY title COLLATE NOCASE")
+    @Query("SELECT * FROM tracks WHERE source IN ('local', 'moment') AND (COALESCE(personalTitle,title) LIKE '%' || :q || '%' OR COALESCE(personalArtist,artist) LIKE '%' || :q || '%' OR COALESCE(personalAlbum,album) LIKE '%' || :q || '%') ORDER BY title COLLATE NOCASE")
     fun search(q: String): Flow<List<TrackEntity>>
 
     @Query("SELECT * FROM tracks")
@@ -75,13 +75,32 @@ interface TrackDao {
     @Query("UPDATE tracks SET uri = :uri WHERE id = :id AND source = 'local'")
     suspend fun relink(id: Long, uri: String)
 
-    @Query("DELETE FROM tracks WHERE id IN (:ids)")
+    @Query("SELECT id FROM tracks WHERE momentSourceId = :sourceId")
+    suspend fun momentTrackIds(sourceId: Long): List<Long>
+
+    @Query("UPDATE tracks SET momentAudioUri = :uri WHERE momentSourceId = :sourceId")
+    suspend fun relinkMoments(sourceId: Long, uri: String)
+
+    @Query("DELETE FROM tracks WHERE id IN (:ids) OR momentSourceId IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    @Transaction
+    suspend fun saveFavoriteMoment(source: TrackEntity, moment: TrackMoment): Long {
+        val virtual = favoriteMomentTrack(source, moment)
+        val existing = getBySourceId("moment", moment.id)
+        if (existing != null) {
+            require(existing.momentSourceId == source.id)
+            setFavorite(existing.id, true)
+            return existing.id
+        }
+        require(getByIds(listOf(source.id)).isNotEmpty())
+        return insertOrIgnore(virtual).also { require(it > 0) }
+    }
 }
 
 @Dao
 interface PlaylistDao {
-    @Query("SELECT p.id AS id, p.name AS name, (SELECT COUNT(*) FROM playlist_tracks pt JOIN tracks t ON t.id = pt.trackId WHERE pt.playlistId = p.id AND t.source IN ('local', 'soundcloud')) AS trackCount FROM playlists p ORDER BY p.createdAt DESC")
+    @Query("SELECT p.id AS id, p.name AS name, (SELECT COUNT(*) FROM playlist_tracks pt JOIN tracks t ON t.id = pt.trackId WHERE pt.playlistId = p.id AND t.source IN ('local', 'soundcloud', 'moment')) AS trackCount FROM playlists p ORDER BY p.createdAt DESC")
     fun observePlaylists(): Flow<List<PlaylistSummary>>
 
     @Query("SELECT * FROM playlists WHERE id = :id")

@@ -10,7 +10,8 @@ import androidx.room.PrimaryKey
     tableName = "tracks",
     indices = [
         Index(value = ["uri"], unique = true),
-        Index(value = ["source", "sourceId"], unique = true)
+        Index(value = ["source", "sourceId"], unique = true),
+        Index("momentSourceId")
     ]
 )
 data class TrackEntity(
@@ -31,7 +32,11 @@ data class TrackEntity(
     val personalTitle: String? = null,
     val personalArtist: String? = null,
     val personalAlbum: String? = null,
-    val personalArtworkUri: String? = null
+    val personalArtworkUri: String? = null,
+    val momentSourceId: Long? = null,
+    val momentStartMs: Long? = null,
+    val momentEndMs: Long? = null,
+    val momentAudioUri: String? = null
 )
 
 @Entity(tableName = "playlists")
@@ -80,7 +85,9 @@ data class PlaylistSummary(
 )
 
 internal val TrackEntity.hasEnabledSource: Boolean
-    get() = source == "local" || source == "soundcloud"
+    get() = source == "local" || source == "soundcloud" || (source == "moment" &&
+        momentSourceId != null && momentStartMs != null && momentEndMs != null &&
+        momentEndMs > momentStartMs && !momentAudioUri.isNullOrBlank())
 
 internal fun availableAlbumTitle(title: String, source: String?): String? = title.trim().takeIf {
     it.isNotEmpty() && !it.equals("Неизвестный альбом", ignoreCase = true) &&
@@ -93,3 +100,17 @@ internal fun TrackEntity.displayMetadata(): TrackEntity = copy(
     album = personalAlbum ?: album,
     artworkUri = personalArtworkUri ?: artworkUri
 )
+
+internal fun favoriteMomentTrack(source: TrackEntity, moment: TrackMoment): TrackEntity {
+    require(source.source in setOf("local", "soundcloud") && source.id == moment.trackId)
+    val end = requireNotNull(moment.endMs) { "Выберите диапазон, а не точку" }
+    validateRange(moment.startMs, end, source.durationMs.takeIf { it > 0 })
+    val display = source.displayMetadata()
+    return TrackEntity(uri = "auvyx-moment://track/${moment.id}", title = moment.name,
+        artist = display.artist, album = display.album, durationMs = end - moment.startMs,
+        addedAt = System.currentTimeMillis(), isFavorite = true, artworkUri = display.artworkUri,
+        source = "moment", sourceId = moment.id, sourceUrl = source.sourceUrl, artistId = source.artistId,
+        momentSourceId = source.id, momentStartMs = moment.startMs, momentEndMs = end,
+        momentAudioUri = if (source.source == "local") source.uri else android.net.Uri.Builder()
+            .scheme("auvyx-sc").authority("track").appendQueryParameter("url", source.sourceUrl ?: source.uri).build().toString())
+}

@@ -274,6 +274,7 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
         if (moments) items(saved, key = { "saved-moment:${it.id}" }) { row ->
             Text(row.name)
             Text(mark(row.startMs, row.endMs), style = MaterialTheme.typography.bodySmall)
+            if (row.endMs != null && track.source != "moment") TextButton(onClick = { vm.saveFavoriteMoment(track, row) }) { Text("В избранное как композицию") }
             if (row.endMs != null) TextButton(enabled = canEdit || row.restrictPlayback, onClick = { vm.saveTrackTools {
                 if (row.restrictPlayback) vm.trackTools.clearMomentRestriction(track.id)
                 else vm.trackTools.restrictToMoment(row)
@@ -421,6 +422,7 @@ internal fun LibraryTrackTools(vm: AppViewModel) {
                         if (row.endMs != null) TextButton(enabled = canPlay, onClick = {
                             vm.player.playMoment(track, row, true); close()
                         }) { Text("Повторять") }
+                        if (row.endMs != null && track.source != "moment") TextButton(onClick = { vm.saveFavoriteMoment(track, row) }) { Text("В избранное") }
                         TextButton(onClick = { editing = track to row }) { Text("Действия") }
                     }
                 }
