@@ -71,11 +71,15 @@ class ThemeNavigationTest {
         compose.waitUntil(5000) {
             kotlinx.coroutines.runBlocking { settings.glassQuality.first().name } == "High"
         }
-        // The new Music Identity card pushes appearance controls farther down the screen.
-        val accentTitle = kotlinx.coroutines.runBlocking { settings.accent.first().title }
-        compose.onNodeWithText(accentTitle).performScrollTo()
+        // Scroll the containing screen before searching for its clipped children.
+        val settingsScroll = compose.onNodeWithTag("settings-scroll")
+        for (attempt in 0 until 12) {
+            if (compose.onAllNodesWithTag("appearance-accents").fetchSemanticsNodes().isNotEmpty()) break
+            settingsScroll.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 64f) }
+            compose.waitForIdle()
+        }
         val accents = compose.onNodeWithTag("appearance-accents")
-        accents.performScrollTo()
+        accents.assertExists()
         for ((index, accent) in com.nexus.music.data.settings.GlassAccent.entries.withIndex()) {
             accents.performScrollToIndex(index)
             compose.onNodeWithContentDescription(accent.title).performSemanticsAction(
