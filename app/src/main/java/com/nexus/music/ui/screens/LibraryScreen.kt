@@ -237,7 +237,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
             }
             0 -> {
                 if (collection.isEmpty()) {
-                    EmptyHint("Пока пусто. Нажмите «Файлы» или «Папка», чтобы добавить музыку с устройства.")
+                    EmptyHint(if (glass) "Пока пусто. Нажмите плюс, чтобы добавить музыку с устройства." else "Пока пусто. Нажмите «Файлы» или «Папка», чтобы добавить музыку с устройства.")
                 } else {
                     Box(modifier = Modifier.padding(start = 8.dp)) {
                         TextButton(onClick = { sortMenu = true }) {
@@ -271,7 +271,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
                                 track = track,
                                 isCurrent = current.mediaId == track.id.toString(),
                                 menuItems = trackMenu(vm, track) { pending = it },
-                                onClick = { vm.player.playTracks(favorites, favorites.indexOf(track)) }
+                                onClick = { vm.playCollection(favorites, favorites.indexOf(track)) }
                             )
                         }
                     }
@@ -330,7 +330,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
                                 track = track,
                                 isCurrent = current.mediaId == track.id.toString(),
                                 menuItems = trackMenu(vm, track) { pending = it },
-                                onClick = { vm.player.playTracks(recent, recent.indexOf(track)) }
+                                onClick = { vm.playCollection(recent, recent.indexOf(track)) }
                             )
                         }
                     }
@@ -380,7 +380,7 @@ private fun ColumnScope.TrackList(
                 track = track,
                 isCurrent = currentId == track.id.toString(),
                 menuItems = trackMenu(vm, track, onAddToPlaylist),
-                onClick = { vm.player.playTracks(list, index) }
+                onClick = { vm.playCollection(list, index) }
             )
         }
     }

@@ -15,7 +15,8 @@ internal object LibraryExport {
             JSONObject().apply {
                 for (table in listOf("tracks", "playlists", "playlist_tracks", "history", "play_queue", "listening_spans") + trackToolTables) {
                     val rows = JSONArray()
-                    database.query("SELECT * FROM $table", emptyArray<Any>()).use { cursor ->
+                    val query = if (table == "play_queue") "SELECT * FROM play_queue WHERE trackId IN (SELECT id FROM tracks)" else "SELECT * FROM $table"
+                    database.query(query, emptyArray<Any>()).use { cursor ->
                         while (cursor.moveToNext()) {
                             val row = JSONObject()
                             for (column in 0 until cursor.columnCount) {

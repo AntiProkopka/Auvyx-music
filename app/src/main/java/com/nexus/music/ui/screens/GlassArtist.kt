@@ -91,7 +91,7 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
             vm.playSoundCloud(if (shuffle) songs.shuffled() else songs, 0)
         } else {
             val songs = (localPopular + local).distinctBy { it.id }
-            vm.player.playTracks(if (shuffle) songs.shuffled() else songs, 0)
+            vm.playCollection(if (shuffle) songs.shuffled() else songs, 0)
         }
     }
     val songs = if (target.cloud) cloud.map { track ->
@@ -102,7 +102,7 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
             } else vm.messages.tryEmit("Недоступна полная версия")
         }
     } else local.map { track ->
-        CoverItem(track.id.toString(), track.title, null, track.artworkUri) { vm.player.playTracks(local, local.indexOfFirst { it.id == track.id }); onOpenPlayer() }
+        CoverItem(track.id.toString(), track.title, null, track.artworkUri) { vm.playCollection(local, local.indexOfFirst { it.id == track.id }); onOpenPlayer() }
     }
     val bySong = songs.associateBy { it.key }
     val top = if (target.cloud) cloudPopular.take(10).mapNotNull { bySong[it.id.toString()] } else

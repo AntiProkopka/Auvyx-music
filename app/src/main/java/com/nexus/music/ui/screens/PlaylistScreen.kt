@@ -136,12 +136,12 @@ private fun PlaylistContent(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilledTonalButton(shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = tracks.isNotEmpty(), onClick = { vm.player.playTracks(tracks, 0) }) {
+            FilledTonalButton(shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = tracks.isNotEmpty(), onClick = { vm.playCollection(tracks, 0) }) {
                 com.nexus.music.ui.components.BrandIcon(R.drawable.glass_play, Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Играть", maxLines = 1)
             }
-            FilledTonalButton(shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = tracks.isNotEmpty(), onClick = { vm.player.playTracks(tracks, 0, shuffle = true) }) {
+            FilledTonalButton(shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f), enabled = tracks.isNotEmpty(), onClick = { vm.playCollection(tracks, 0, shuffle = true) }) {
                 com.nexus.music.ui.components.BrandIcon(R.drawable.glass_shuffle, Icons.Default.Shuffle, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Вперемешку", maxLines = 1)
@@ -165,7 +165,7 @@ private fun PlaylistContent(
                             MenuAction("Играть следующим") { vm.player.playNext(track) },
                             MenuAction("В конец очереди") { vm.player.enqueue(track) }
                         ) + listOfNotNull(removeTrack?.let { remove -> MenuAction("Убрать из плейлиста") { remove(track) } }),
-                        onClick = { vm.player.playTracks(tracks, index) }
+                        onClick = { vm.playCollection(tracks, index) }
                     )
                 }
             }

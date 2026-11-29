@@ -64,7 +64,7 @@ internal fun ClassicLibraryOverview(vm: AppViewModel, collection: List<TrackEnti
             if (matches.isEmpty()) item { Text("Ничего не найдено") }
             itemsIndexed(matches, key = { _, row -> row.id }) { index, row ->
                 TrackRow(row, current.mediaId == row.id.toString(), trackMenu(vm, row, addToPlaylist)) {
-                    vm.player.playTracks(matches, index)
+                    vm.playCollection(matches, index)
                 }
             }
         } else {

@@ -59,10 +59,10 @@ internal fun GlassHome(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { HomeBanner("welcome back", groupPhoto(vm), false) }
         item { CoverCarousel("Recently Played", history.distinctBy { it.id }.map {
-            CoverItem(it.id.toString(), it.title, it.artist, it.artworkUri) { vm.player.playTracks(history, history.indexOfFirst { row -> row.id == it.id }) }
+            CoverItem(it.id.toString(), it.title, it.artist, it.artworkUri) { vm.playCollection(history, history.indexOfFirst { row -> row.id == it.id }) }
         }, labels, "Здесь появятся прослушанные песни") }
         item { HomeBanner("here's music for you now", groupPhoto(vm, alternate = true), true,
-            play = if (eligible.isNotEmpty()) ({ vm.player.playTracks(eligible, 0, shuffle = true) }) else null) }
+            play = if (eligible.isNotEmpty()) ({ vm.playCollection(eligible, 0, shuffle = true) }) else null) }
         item {
             Card(onClick = { discovery = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .94f))) {

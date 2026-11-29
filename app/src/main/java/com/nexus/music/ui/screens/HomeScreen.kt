@@ -78,7 +78,7 @@ fun HomeScreen(vm: AppViewModel) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { if (tracks.isNotEmpty()) vm.player.playTracks(tracks, 0) }, enabled = tracks.isNotEmpty()) {
+                        FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { if (tracks.isNotEmpty()) vm.playCollection(tracks, 0) }, enabled = tracks.isNotEmpty()) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Text("Слушать")
                         }
@@ -112,7 +112,7 @@ fun HomeScreen(vm: AppViewModel) {
                     track = track,
                     isCurrent = current.mediaId == track.id.toString(),
                     menuItems = trackMenu(vm, track) { pending = it },
-                    onClick = { vm.player.playTracks(recent, recent.indexOf(track)) }
+                    onClick = { vm.playCollection(recent, recent.indexOf(track)) }
                 )
             }
         }
@@ -124,7 +124,7 @@ fun HomeScreen(vm: AppViewModel) {
                     track = track,
                     isCurrent = current.mediaId == track.id.toString(),
                     menuItems = trackMenu(vm, track) { pending = it },
-                    onClick = { vm.player.playTracks(tracks, index) }
+                    onClick = { vm.playCollection(tracks, index) }
                 )
             }
         }

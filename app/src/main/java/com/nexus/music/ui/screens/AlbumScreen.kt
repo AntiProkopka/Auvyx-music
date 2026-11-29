@@ -82,10 +82,10 @@ fun AlbumScreen(vm: AppViewModel, album: AppViewModel.AlbumTarget) {
             val duration = tracks.takeIf { it.all { track -> track.durationMs > 0 } }?.sumOf { it.durationMs } ?: 0
             AlbumHeader(album.title, album.artist, artwork, year, duration, first?.let { { vm.openArtist(it) } }) {
                 if (tracks.isEmpty()) Text("В медиатеке нет треков этого альбома")
-                Button(shapes = ButtonDefaults.shapes(), enabled = tracks.isNotEmpty(), onClick = { vm.player.playTracks(tracks, 0) }) {
+                Button(shapes = ButtonDefaults.shapes(), enabled = tracks.isNotEmpty(), onClick = { vm.playCollection(tracks, 0) }) {
                     Text("Воспроизвести альбом")
                 }
-                if (isGlass) TextButton(enabled = tracks.isNotEmpty(), onClick = { vm.player.playTracks(tracks.shuffled(), 0) }) { Text("Перемешать") }
+                if (isGlass) TextButton(enabled = tracks.isNotEmpty(), onClick = { vm.playCollection(tracks.shuffled(), 0) }) { Text("Перемешать") }
                 OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { filePicker.launch(arrayOf("audio/*", "application/ogg")) }) {
                     Text("Добавить треки в медиатеку")
                 }
@@ -96,7 +96,7 @@ fun AlbumScreen(vm: AppViewModel, album: AppViewModel.AlbumTarget) {
                 track = track,
                 isCurrent = player.mediaId == track.id.toString(),
                 menuItems = trackMenu(vm, track) { playlistTrack = it }.filterNot { it.label == "Альбом" },
-                onClick = { vm.player.playTracks(tracks, index) }
+                onClick = { vm.playCollection(tracks, index) }
             )
         }
     }

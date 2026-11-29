@@ -126,8 +126,8 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
                     onClick = {
                         when {
                             activeArtist -> vm.player.togglePlayPause()
-                            target.cloud -> firstCloud?.let(vm::playTrack)
-                            else -> songs.firstOrNull()?.let(vm::playTrack)
+                            target.cloud -> firstCloud?.let { vm.playSoundCloud(rows, rows.indexOf(it)) }
+                            else -> vm.playCollection(songs, 0)
                         }
                     }
                 ) {
@@ -152,7 +152,7 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
                 val showPause = playback.showPause && currentCloudId == song.id.toString()
                 ListItem(
                     modifier = Modifier.fillMaxWidth().clip(shape)
-                        .clickable(enabled = song.full) { vm.playTrack(song); onOpenPlayer() },
+                        .clickable(enabled = song.full) { vm.playSoundCloud(rows, rows.indexOf(song)); onOpenPlayer() },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     leadingContent = {
                         Box(Modifier.size(60.dp).clip(RoundedCornerShape(12.dp))) {
@@ -183,7 +183,7 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
                 val showPause = playback.showPause && playback.mediaId == song.id.toString()
                 ListItem(
                     modifier = Modifier.fillMaxWidth().clip(shape)
-                        .clickable { vm.playTrack(song); onOpenPlayer() },
+                        .clickable { vm.playCollection(songs, songs.indexOf(song)); onOpenPlayer() },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     leadingContent = {
                         Box(Modifier.size(60.dp).clip(RoundedCornerShape(12.dp))) {

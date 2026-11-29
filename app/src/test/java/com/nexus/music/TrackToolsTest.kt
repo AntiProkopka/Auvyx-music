@@ -135,6 +135,22 @@ class TrackToolsTest {
         } finally { db.close() }
     }
 
+    @Test fun removingTrackAlsoRemovesItsDerivedMomentFromPersistedQueue() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), NexusDatabase::class.java).build()
+        try {
+            val dao = db.trackDao()
+            fun item(n: Int) = TrackEntity(uri = "content://test/delete/$n", title = "Song $n",
+                artist = "Artist", album = "", addedAt = 1, durationMs = 4000)
+            val a = dao.insertOrIgnore(item(1))
+            val b = dao.insertOrIgnore(item(2))
+            val derived = dao.saveFavoriteMoment(dao.getByIds(listOf(a)).single(), TrackMoment("derived", a, 100, 1000, "Clip"))
+            db.queueDao().replace(listOf(QueueEntity(0, a), QueueEntity(1, derived), QueueEntity(2, b)))
+            dao.deleteByIds(listOf(a))
+            assertEquals(listOf(b), db.queueDao().getAll().map { it.trackId })
+            assertEquals(listOf(b), dao.getAll().map { it.id })
+        } finally { db.close() }
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),

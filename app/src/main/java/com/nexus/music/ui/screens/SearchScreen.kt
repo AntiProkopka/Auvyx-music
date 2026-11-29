@@ -182,7 +182,7 @@ fun SearchScreen(vm: AppViewModel) {
                     item { SearchHeading("Недавно открытые песни") }
                     itemsIndexed(opened) { _, track ->
                         TrackRow(track, current.mediaId == track.id.toString(), trackMenu(vm, track) { pending = it }) {
-                            vm.playTrack(track)
+                            vm.playCollection(opened, opened.indexOfFirst { it.id == track.id })
                             vm.rememberSearch("", track.uri)
                         }
                     }
@@ -214,7 +214,7 @@ fun SearchScreen(vm: AppViewModel) {
                                 track = track,
                                 isCurrent = current.mediaId == track.id.toString(),
                                 menuItems = trackMenu(vm, track) { pending = it },
-                                onClick = { vm.playTrack(track); vm.rememberSearch(query, track.uri) }
+                                onClick = { vm.playCollection(localResults, localResults.indexOfFirst { it.id == track.id }); vm.rememberSearch(query, track.uri) }
                             )
                         }
                     }
@@ -255,7 +255,7 @@ fun SearchScreen(vm: AppViewModel) {
                                     it.source == "soundcloud" && it.sourceId == track.id.toString()
                                 },
                                 playEnabled = track.full,
-                                onPlay = { vm.playTrack(track, query) },
+                                onPlay = { vm.playSoundCloud(cloudResults, cloudResults.indexOfFirst { it.id == track.id }, query) },
                                 onFavorite = { vm.toggleSoundCloudFavorite(track) },
                                 onEnqueue = { vm.enqueueSoundCloud(track) },
                                 onArtist = { vm.openArtist(track) },

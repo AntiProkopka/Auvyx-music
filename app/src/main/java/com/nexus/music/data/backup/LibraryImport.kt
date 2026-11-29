@@ -119,9 +119,8 @@ internal object LibraryImport {
                 require(day in -719162L..2932896L && millis in 0L..172800000L)
                 db.listeningSpans().save(ListeningSpan(id, track, day, millis))
             }
-            val queue = tables.rows("play_queue").sortedBy { it.getInt("position") }.mapIndexed { i, row ->
-                QueueEntity(i, tracks.getValue(row.getLong("trackId")))
-            }
+            val queue = tables.rows("play_queue").sortedBy { it.getInt("position") }
+                .mapNotNull { tracks[it.getLong("trackId")] }.mapIndexed { i, id -> QueueEntity(i, id) }
             val restoreQueue = queue.isNotEmpty() && db.queueDao().getAll().isEmpty()
             if (restoreQueue) db.queueDao().replace(queue)
             restoreTrackTools(tables, tracks, db, playlists)

@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import com.nexus.music.data.backup.LibraryExport
 
@@ -483,6 +484,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var catalogQueueJob: Job? = null
     fun playCatalog(tracks: List<TrackEntity>, index: Int) {
+        requestedTrack?.cancel()
         catalogQueueJob?.cancel()
         catalogQueueJob = viewModelScope.launch {
             runCatching { player.playTracks(tracks.map { ensureCatalog(it) }, index) }
@@ -492,13 +494,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var requestedTrack: Job? = null
 
+    internal fun playCollection(tracks: List<TrackEntity>, index: Int, shuffle: Boolean = false) {
+        requestedTrack?.cancel()
+        catalogQueueJob?.cancel()
+        player.playTracks(tracks, index, shuffle)
+    }
+
     fun playTrack(track: TrackEntity) {
+        catalogQueueJob?.cancel()
         requestedTrack?.cancel()
         player.playTrack(track)
     }
 
     fun playTrack(track: SoundCloudTrack, search: String? = null) {
         if (!track.full) return
+        catalogQueueJob?.cancel()
         requestedTrack?.cancel()
         requestedTrack = viewModelScope.launch {
             try {
@@ -550,14 +560,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         db.trackDao().setFavorite(track.id, true)
     }
 
-    fun playSoundCloud(results: List<SoundCloudTrack>, index: Int) {
-        if (results.isEmpty()) return
-        viewModelScope.launch {
-            runCatching {
-                val unified = db.withTransaction { results.map { ensureSoundCloudTrack(it) } }
-                player.playTracks(unified, index.coerceIn(0, unified.lastIndex))
-            }.onFailure {
-                messages.tryEmit("Не удалось подготовить треки SoundCloud: ${it.message ?: "ошибка"}")
+    fun playSoundCloud(results: List<SoundCloudTrack>, index: Int, search: String? = null) {
+        val selected = results.getOrNull(index)?.takeIf { it.full } ?: return
+        val available = results.filter { it.full }.distinctBy { it.id }
+        val selectedIndex = available.indexOfFirst { it.id == selected.id }
+        if (selectedIndex < 0) return
+        catalogQueueJob?.cancel()
+        requestedTrack?.cancel()
+        requestedTrack = viewModelScope.launch {
+            try {
+                val unified = db.withTransaction { available.map { ensureSoundCloudTrack(it) } }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                player.playTracks(unified, selectedIndex)
+                if (search != null) settings.rememberSearch(search, unified[selectedIndex].uri)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (e: Exception) {
+                messages.tryEmit("Не удалось подготовить треки SoundCloud: ${e.message ?: "ошибка"}")
             }
         }
     }

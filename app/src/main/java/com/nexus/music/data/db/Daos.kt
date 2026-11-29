@@ -96,10 +96,14 @@ interface TrackDao {
     @Query("DELETE FROM tracks WHERE id IN (:ids) OR momentSourceId IN (:ids)")
     suspend fun deleteTracksAndMoments(ids: List<Long>)
 
+    @Query("DELETE FROM play_queue WHERE trackId NOT IN (SELECT id FROM tracks)")
+    suspend fun pruneMissingQueueTracks()
+
     @Transaction
     suspend fun deleteByIds(ids: List<Long>) {
         clearReplacementsFor(ids)
         deleteTracksAndMoments(ids)
+        pruneMissingQueueTracks()
     }
 
     @Transaction

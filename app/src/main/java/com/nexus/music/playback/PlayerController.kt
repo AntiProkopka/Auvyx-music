@@ -161,6 +161,7 @@ class PlayerController internal constructor(
                 waiting.forEach { action -> action(connected) }
                 startTicker()
             } catch (e: Exception) {
+                pendingActions.clear()
                 Log.e(TAG, "Не удалось подключиться к PlaybackService", e)
                 _errors.tryEmit("Не удалось запустить аудиоплеер. Перезапусти приложение.")
             } finally {
@@ -170,7 +171,10 @@ class PlayerController internal constructor(
     }
 
     private fun withController(action: (MediaController) -> Unit) {
-        if (_queueMemoryBusy.value) return
+        if (_queueMemoryBusy.value) {
+            _errors.tryEmit("Очередь восстанавливается. Повторите действие после восстановления.")
+            return
+        }
         val current = controller
         if (current != null && !connecting) action(current) else {
             pendingActions += action
@@ -398,6 +402,7 @@ class PlayerController internal constructor(
             clearPlaybackOverrides()
             lastLoggedId = null
             c.seekToDefaultPosition(index)
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }
     }
