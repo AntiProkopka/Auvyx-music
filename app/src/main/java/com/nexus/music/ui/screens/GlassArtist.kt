@@ -39,6 +39,7 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
     val followed by vm.followed.collectAsStateWithLifecycle()
     val counts by vm.listenCounts.collectAsStateWithLifecycle()
     var showIdentity by remember(target) { mutableStateOf(false) }
+    var showLinks by remember(target) { mutableStateOf(false) }
     var profile by remember(target) { mutableStateOf<SoundCloudRepository.Artist?>(null) }
     var cloud by remember(target) { mutableStateOf(emptyList<SoundCloudTrack>()) }
     var releases by remember(target) { mutableStateOf(emptyList<SoundCloudRepository.Release>()) }
@@ -95,10 +96,13 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
     }
     val songs = if (target.cloud) cloud.map { track ->
         CoverItem(track.id.toString(), track.title, null, track.artworkUrl) {
-            if (track.full) { vm.playTrack(track); onOpenPlayer() } else vm.messages.tryEmit("Недоступна полная версия")
+            if (track.full) {
+                val available = cloud.filter { it.full }
+                vm.playSoundCloud(available, available.indexOfFirst { it.id == track.id }); onOpenPlayer()
+            } else vm.messages.tryEmit("Недоступна полная версия")
         }
     } else local.map { track ->
-        CoverItem(track.id.toString(), track.title, null, track.artworkUri) { vm.playTrack(track); onOpenPlayer() }
+        CoverItem(track.id.toString(), track.title, null, track.artworkUri) { vm.player.playTracks(local, local.indexOfFirst { it.id == track.id }); onOpenPlayer() }
     }
     val bySong = songs.associateBy { it.key }
     val top = if (target.cloud) cloudPopular.take(10).mapNotNull { bySong[it.id.toString()] } else
@@ -112,6 +116,7 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
 
     if (showIdentity) MusicIdentityDialog(vm, artist = target.copy(owner = artist.owner),
         onClose = { showIdentity = false })
+    if (showLinks) com.nexus.music.ui.components.ArtistLinksDialog(vm, target.copy(owner = artist.owner)) { showLinks = false }
     LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomBarPadding.current + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = { vm.artistTarget.value = null }) { Text("← Назад") } }
@@ -119,9 +124,6 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
             ArtistAvatar(avatar, artist.name, Modifier.size(216.dp).align(Alignment.CenterHorizontally))
             Text(artist.name, style = MaterialTheme.typography.headlineLarge)
             profile?.description?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 6) }
-            FilledTonalButton(onClick = { showIdentity = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("Статистика и достижения")
-            }
             val subscribed = followed.any { it.key == artist.key }
             val pause = active && playing.showPause
             Row(
@@ -153,6 +155,27 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
                 ) {
                     Icon(painterResource(if (pause) R.drawable.glass_pause else R.drawable.glass_play),
                         if (pause) "Пауза" else "Слушать")
+                }
+            }
+            Card(onClick = { showIdentity = true }, modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .94f))) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.glass_history), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Статистика и достижения", style = MaterialTheme.typography.titleMedium)
+                        Text("Все связанные профили", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("›")
+                }
+            }
+            Card(onClick = { showLinks = true }, modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .94f))) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.glass_profile), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Объединить профили автора", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text("›")
                 }
             }
             if (!complete && error == null) LinearProgressIndicator()

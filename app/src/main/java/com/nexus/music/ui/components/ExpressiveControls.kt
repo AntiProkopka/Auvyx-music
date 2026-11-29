@@ -7,6 +7,17 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,7 +58,6 @@ fun ExpressiveFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composa
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpressiveSlider(
     value: Float,
@@ -57,20 +67,8 @@ fun ExpressiveSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null
-) {
-    val state = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
-    state.value = value
-    Slider(
-        state = state,
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        modifier = modifier.heightIn(min = 48.dp),
-        enabled = enabled,
-        thumb = { ClassicThumb(enabled) },
-        track = { ClassicTrack(classicFraction(it.value, valueRange), enabled) }
-    )
-}
-
+) = ClassicCanvasSlider(value, onValueChange, modifier.fillMaxWidth().heightIn(min = 48.dp),
+    enabled, valueRange, steps, false, onValueChangeFinished)
 
 internal fun classicFraction(value: Float, range: ClosedFloatingPointRange<Float>): Float {
     val span = range.endInclusive - range.start
@@ -78,62 +76,80 @@ internal fun classicFraction(value: Float, range: ClosedFloatingPointRange<Float
         ((value - range.start) / span).coerceIn(0f, 1f) else 0f
 }
 
-@Composable
-private fun ClassicThumb(enabled: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.wrapContentSize(androidx.compose.ui.Alignment.Center).size(12.dp).background(
-        if (enabled) colors.primary else colors.onSurface.copy(alpha = .38f), CircleShape
-    ))
+internal fun classicSliderValue(fraction: Float, range: ClosedFloatingPointRange<Float>, steps: Int): Float {
+    val normalized = fraction.coerceIn(0f, 1f)
+    val intervals = steps + 1
+    val snap = if (steps > 0) kotlin.math.round(normalized * intervals) / intervals else normalized
+    return range.start + (range.endInclusive - range.start) * snap
 }
 
 @Composable
-private fun ClassicTrack(fraction: Float, enabled: Boolean, vertical: Boolean = false) {
+private fun ClassicCanvasSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier,
+    enabled: Boolean, range: ClosedFloatingPointRange<Float>, steps: Int, vertical: Boolean,
+    onFinished: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
+    val active = if (enabled) colors.primary else colors.onSurface.copy(alpha = .38f)
     val inactive = colors.onSurface.copy(alpha = if (enabled) .20f else .10f)
-    val active = if (enabled) colors.primary else colors.onSurface.copy(alpha = .25f)
-    val modifier = if (vertical) Modifier.fillMaxHeight().wrapContentSize(androidx.compose.ui.Alignment.Center).width(6.dp)
-        else Modifier.fillMaxWidth().height(6.dp)
-    Canvas(modifier) {
-        val corner = CornerRadius(minOf(size.width, size.height) / 2f)
-        drawRoundRect(inactive, cornerRadius = corner)
-        if (vertical) {
-            val valueY = (1f - fraction) * size.height
-            val zeroY = size.height / 2f
-            val height = kotlin.math.abs(valueY - zeroY)
-            if (height > 0f) drawRoundRect(active, topLeft = Offset(0f, minOf(valueY, zeroY)),
-                size = Size(size.width, height), cornerRadius = corner)
-            drawLine(colors.onSurfaceVariant.copy(alpha = .65f), Offset(0f, zeroY),
-                Offset(size.width, zeroY), strokeWidth = 1.dp.toPx())
-        } else {
-            val width = fraction * size.width
-            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-            if (width > 0f) drawRoundRect(active, topLeft = Offset(x, 0f),
-                size = Size(width, size.height), cornerRadius = corner)
+    val fraction = classicFraction(value, range)
+    val update by rememberUpdatedState(onValueChange)
+    val finish by rememberUpdatedState(onFinished)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
+    val margin = with(density) { 6.dp.toPx() }
+    fun applyFraction(f: Float) { update(classicSliderValue(f, range, steps)) }
+    val gesture = if (!enabled) Modifier else Modifier.pointerInput(range, steps, vertical, rtl, margin) {
+        fun fromPoint(point: Offset): Float {
+            val length = (if (vertical) size.height else size.width).toFloat()
+            val extent = (length - 2 * margin).coerceAtLeast(1f)
+            val position = if (vertical) length - point.y else if (rtl) length - point.x else point.x
+            return ((position - margin) / extent).coerceIn(0f, 1f)
         }
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            applyFraction(fromPoint(down.position))
+            try {
+                drag(down.id) { change ->
+                    applyFraction(fromPoint(change.position))
+                    change.consume()
+                }
+            } finally { finish?.invoke() }
+        }
+    }
+    Canvas(modifier.then(gesture).semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range), range, steps)
+        if (!enabled) disabled()
+        else setProgress { requested ->
+            applyFraction(classicFraction(requested, range)); finish?.invoke(); true
+        }
+    }) {
+        val radius = 6.dp.toPx()
+        val rail = 6.dp.toPx()
+        val endX = (size.width - radius).coerceAtLeast(radius)
+        val endY = (size.height - radius).coerceAtLeast(radius)
+        val start = if (vertical) Offset(size.width / 2f, endY)
+            else Offset(if (rtl) endX else radius, size.height / 2f)
+        val end = if (vertical) Offset(size.width / 2f, radius)
+            else Offset(if (rtl) radius else endX, size.height / 2f)
+        fun at(f: Float) = Offset(start.x + (end.x-start.x)*f, start.y + (end.y-start.y)*f)
+        val thumb = at(fraction)
+        val zero = if (vertical) at(classicFraction(0f, range)) else start
+        drawLine(inactive, start, end, strokeWidth = rail, cap = StrokeCap.Round)
+        if (zero != thumb) drawLine(active, zero, thumb, strokeWidth = rail, cap = StrokeCap.Round)
+        if (vertical) drawLine(colors.onSurfaceVariant.copy(alpha = .65f),
+            Offset(zero.x - 5.dp.toPx(), zero.y), Offset(zero.x + 5.dp.toPx(), zero.y), 1.dp.toPx())
+        drawCircle(active, radius, thumb)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClassicEqualizerSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true
-) {
-    val range = -12f..12f
-    val state = remember { SliderState(0f, 0, range) }
-    state.value = value.coerceIn(range)
-    VerticalSlider(
-        state = state,
-        onValueChange = onValueChange,
-        modifier = modifier.widthIn(min = 48.dp),
-        enabled = enabled,
-        topToBottom = false,
-        thumb = { ClassicThumb(enabled) },
-        track = { ClassicTrack(classicFraction(it.value, range), enabled, vertical = true) }
-    )
-}
+) = ClassicCanvasSlider(value, onValueChange, modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
+    enabled, -12f..12f, 0, true, null)
 
 @Composable
 internal fun ClassicMiniProgress(progress: Float, modifier: Modifier = Modifier) {

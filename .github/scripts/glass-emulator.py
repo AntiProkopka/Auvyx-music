@@ -122,6 +122,7 @@ def main():
     find("сейчас играет")
     screenshot("06-player")
     if V5:
+        before = find("Играть").get("bounds")
         long_tap("Повтор")
         find("Smart Repeat")
         screenshot("06a-repeat-menu")
@@ -129,6 +130,7 @@ def main():
         find("Всего воспроизведений")
         screenshot("06b-repeat-count")
         adb("shell", "input", "keyevent", "4")
+        assert find("Играть").get("bounds") == before, "Transport controls moved after repeat popup"
         long_tap("Перемешать")
         find("Adaptive Shuffle")
         screenshot("06c-shuffle-menu")

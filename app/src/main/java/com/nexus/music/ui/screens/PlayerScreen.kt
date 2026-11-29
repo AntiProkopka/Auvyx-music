@@ -296,7 +296,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
         )
         val lamp = LocalLamp.current
         val glass = isGlass
-        val artworkWidthFraction = .86f
+        val artworkWidthFraction = if (glass) .94f else .86f
         BoxWithConstraints(
             modifier = (if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
@@ -315,7 +315,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                 },
             contentAlignment = Alignment.Center
         ) {
-                val artworkSize = minOf(maxWidth * artworkWidthFraction, maxHeight)
+                val artworkSize = minOf(maxWidth * artworkWidthFraction, maxHeight, if (glass) 326.dp else maxWidth)
                 if (glass) ArtworkReflection(artwork, Modifier.size(artworkSize))
                 Box(
                     modifier = Modifier.size(artworkSize).then(if (glass) Modifier.onGloballyPositioned {
@@ -338,7 +338,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                 }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Text(s.title.ifBlank { "Ничего не играет" }, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val albumLabel = availableAlbumTitle(s.album, track?.source)
         if (s.artist.isNotBlank() || albumLabel != null) Row(
