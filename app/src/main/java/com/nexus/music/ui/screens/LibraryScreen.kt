@@ -255,7 +255,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
                                 track = track,
                                 isCurrent = current.mediaId == track.id.toString(),
                                 menuItems = trackMenu(vm, track) { pending = it },
-                                onClick = { vm.player.playTracks(listOf(track), 0) }
+                                onClick = { vm.player.playTracks(favorites, favorites.indexOf(track)) }
                             )
                         }
                     }
@@ -314,7 +314,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
                                 track = track,
                                 isCurrent = current.mediaId == track.id.toString(),
                                 menuItems = trackMenu(vm, track) { pending = it },
-                                onClick = { vm.player.playTracks(listOf(track), 0) }
+                                onClick = { vm.player.playTracks(recent, recent.indexOf(track)) }
                             )
                         }
                     }

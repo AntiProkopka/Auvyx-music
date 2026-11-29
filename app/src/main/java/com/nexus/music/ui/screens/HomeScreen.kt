@@ -105,7 +105,7 @@ fun HomeScreen(vm: AppViewModel) {
                     track = track,
                     isCurrent = current.mediaId == track.id.toString(),
                     menuItems = trackMenu(vm, track) { pending = it },
-                    onClick = { vm.player.playTracks(listOf(track), 0) }
+                    onClick = { vm.player.playTracks(recent, recent.indexOf(track)) }
                 )
             }
         }

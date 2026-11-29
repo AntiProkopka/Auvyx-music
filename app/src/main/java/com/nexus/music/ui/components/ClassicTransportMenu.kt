@@ -41,6 +41,7 @@ internal fun ClassicTransportButton(
 ) {
     var anchor by remember { mutableStateOf(Offset.Zero) }
     var open by remember { mutableStateOf(false) }
+    Box(Modifier.size(48.dp)) {
     Box(Modifier.size(48.dp)
         .onGloballyPositioned { anchor = it.positionInWindow() + Offset(it.size.width / 2f, it.size.height / 2f) }
         .clip(CircleShape)
@@ -49,6 +50,7 @@ internal fun ClassicTransportButton(
         icon(tint)
     }
     if (open) AnchoredTransportMenu(anchor, icon, { open = false }, menu)
+    }
 }
 
 @Composable

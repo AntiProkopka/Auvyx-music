@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,7 +81,7 @@ internal fun classicFraction(value: Float, range: ClosedFloatingPointRange<Float
 @Composable
 private fun ClassicThumb(enabled: Boolean) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(12.dp).background(
+    Box(Modifier.wrapContentSize(androidx.compose.ui.Alignment.Center).size(12.dp).background(
         if (enabled) colors.primary else colors.onSurface.copy(alpha = .38f), CircleShape
     ))
 }
@@ -90,7 +91,7 @@ private fun ClassicTrack(fraction: Float, enabled: Boolean, vertical: Boolean = 
     val colors = MaterialTheme.colorScheme
     val inactive = colors.onSurface.copy(alpha = if (enabled) .20f else .10f)
     val active = if (enabled) colors.primary else colors.onSurface.copy(alpha = .25f)
-    val modifier = if (vertical) Modifier.fillMaxHeight().width(6.dp)
+    val modifier = if (vertical) Modifier.fillMaxHeight().wrapContentSize(androidx.compose.ui.Alignment.Center).width(6.dp)
         else Modifier.fillMaxWidth().height(6.dp)
     Canvas(modifier) {
         val corner = CornerRadius(minOf(size.width, size.height) / 2f)
