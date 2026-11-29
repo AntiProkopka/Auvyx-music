@@ -151,6 +151,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleFollow(artist: FollowedArtist) { viewModelScope.launch { settings.toggleFollow(artist) } }
     fun rememberSearch(query: String, uri: String? = null) { viewModelScope.launch { settings.rememberSearch(query, uri) } }
     fun clearSearch() { viewModelScope.launch { settings.clearSearch() } }
+    internal val shufflePreferences = settings.shufflePreferences.stateIn(viewModelScope, SharingStarted.Eagerly,
+        com.nexus.music.playback.ShufflePreferences())
+    internal fun setShufflePreferences(value: com.nexus.music.playback.ShufflePreferences) {
+        viewModelScope.launch { settings.setShufflePreferences(value) }
+    }
     val crossfade = settings.crossfade.stateIn(viewModelScope, lazily, 0)
     fun setCrossfade(value: Int) { viewModelScope.launch { settings.setCrossfade(value) } }
 

@@ -144,6 +144,11 @@ class SettingsStore(private val context: Context) {
     }
 
     val shuffle: Flow<Boolean> = store.data.map { it[Keys.SHUFFLE] ?: false }
+    private val shufflePreferencesKey = stringPreferencesKey("adaptive_shuffle")
+    internal val shufflePreferences = store.data.map { com.nexus.music.playback.ShufflePreferences.decode(it[shufflePreferencesKey]) }
+    internal suspend fun setShufflePreferences(value: com.nexus.music.playback.ShufflePreferences) {
+        store.edit { it[shufflePreferencesKey] = value.encode() }
+    }
     private val finiteRepeatKey = stringPreferencesKey("finite_repeat")
     internal val finiteRepeat = store.data.map { it[finiteRepeatKey].orEmpty() }
     internal suspend fun saveFiniteRepeat(value: String?, baseMode: Int? = null) {
@@ -255,6 +260,8 @@ class SettingsStore(private val context: Context) {
                                 ids[value.toLongOrNull()]?.toString() else value
                         }.toSet()
                     }
+                    "adaptive_shuffle" -> prefs[shufflePreferencesKey] =
+                        com.nexus.music.playback.ShufflePreferences.decode(data.getString(key)).encode()
                     "recent_labels", "shuffle", "eq_enabled" -> prefs[booleanPreferencesKey(key)] = data.getBoolean(key)
                     "queue_index" -> if (queueSize > 0) prefs[Keys.QUEUE_INDEX] = data.getInt(key).coerceIn(0, queueSize - 1)
                     "queue_position" -> if (queueSize > 0) prefs[Keys.QUEUE_POSITION] = data.getLong(key).coerceAtLeast(0)

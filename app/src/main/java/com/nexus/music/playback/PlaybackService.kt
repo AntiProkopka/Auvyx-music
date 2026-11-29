@@ -56,6 +56,60 @@ class PlaybackService : MediaSessionService() {
         val app = application as NexusApp
         val settings = app.settings
         val profiles = app.soundProfiles
+        var shuffleOptions = ShufflePreferences()
+        var historyReady = false
+        var optionsReady = false
+        var shuffleHistory = emptyMap<Long, com.nexus.music.data.db.ShuffleHistory>()
+        var appliedOrder: Pair<ShufflePreferences, List<String>>? = null
+        var usedAdaptive = false
+        fun refreshShuffleOrder() {
+            if (!player.shuffleModeEnabled) {
+                appliedOrder = null
+                return
+            }
+            if (!historyReady || !optionsReady || player.mediaItemCount == 0) return
+            val ids = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+            val signature = shuffleOptions to ids
+            if (appliedOrder == signature) return
+            appliedOrder = signature
+            val seed = System.nanoTime()
+            val current = player.currentMediaItemIndex
+            if (shuffleOptions.adaptive) {
+                val rows = ids.mapIndexed { index, id ->
+                    val history = id.toLongOrNull()?.let(shuffleHistory::get)
+                    ShuffleCandidate(index, player.getMediaItemAt(index).mediaMetadata.artist?.toString().orEmpty(),
+                        history?.starts ?: 0L, history?.lastPlayed ?: 0L)
+                }
+                val order = adaptiveOrder(rows, current, shuffleOptions, System.currentTimeMillis(), seed)
+                player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, seed))
+                usedAdaptive = true
+            } else if (usedAdaptive) {
+                val order = (listOf(current).filter { it in ids.indices } +
+                    ids.indices.filter { it != current }.shuffled(kotlin.random.Random(seed))).toIntArray()
+                player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, seed))
+                usedAdaptive = false
+            }
+        }
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { refreshShuffleOrder() }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { refreshShuffleOrder() }
+        })
+        serviceScope.launch {
+            settings.shufflePreferences.collect {
+                shuffleOptions = it
+                optionsReady = true
+                refreshShuffleOrder()
+            }
+        }
+        serviceScope.launch {
+            app.database.historyDao().observeShuffleHistory().collect {
+                shuffleHistory = it.associateBy { row -> row.trackId }
+                if (!historyReady) {
+                    historyReady = true
+                    refreshShuffleOrder()
+                }
+            }
+        }
         fun sampleListening() {
             val id = player.currentMediaItem?.mediaId?.toLongOrNull()
                 ?.takeIf { player.isPlaying && app.rangePreview.value == null }

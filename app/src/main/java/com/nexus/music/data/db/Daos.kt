@@ -107,9 +107,13 @@ interface PlaylistDao {
 }
 
 data class TrackListens(val trackId: Long, val listens: Long)
+data class ShuffleHistory(val trackId: Long, val starts: Long, val lastPlayed: Long)
 
 @Dao
 interface HistoryDao {
+    @Query("SELECT trackId, COUNT(*) AS starts, MAX(playedAt) AS lastPlayed FROM history GROUP BY trackId")
+    fun observeShuffleHistory(): Flow<List<ShuffleHistory>>
+
     @Query("SELECT * FROM history WHERE playedAt >= :since")
     fun observeIdentityHistory(since: Long): Flow<List<HistoryEntity>>
 

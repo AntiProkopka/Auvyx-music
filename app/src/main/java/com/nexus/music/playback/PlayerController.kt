@@ -394,6 +394,14 @@ class PlayerController internal constructor(
         refreshState()
     }
 
+    internal fun setRepeatMode(mode: Int) = withController { c ->
+        if (mode !in setOf(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_ALL)) return@withController
+        repeatSession.cancel()
+        c.repeatMode = mode
+        scope.launch { settings.setRepeatMode(mode) }
+        refreshState()
+    }
+
     fun setSpeed(value: Float) = setPlaybackParameters(value, _state.value.pitch)
     fun setPitch(value: Float) = setPlaybackParameters(_state.value.speed, value)
     fun resetSpeedLab() = setPlaybackParameters(1f, 1f)
