@@ -123,8 +123,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         row.validate()
         val tracks = playlistTracks(row.playlistId).first()
         require(tracks.isNotEmpty()) { "В сценарии нет доступных композиций" }
-        nexus.soundProfiles.selectScene(com.nexus.music.playback.decodeSound(org.json.JSONObject(row.sound)))
-        player.playTracks(tracks, 0, row.shuffle, repeatMode = row.repeatMode)
+        val scene = com.nexus.music.playback.decodeSound(org.json.JSONObject(row.sound))
+        player.playScenario(tracks, row.shuffle, row.repeatMode, scene)
     }
 
     internal fun saveFavoriteMoment(track: TrackEntity, moment: com.nexus.music.data.db.TrackMoment) = saveTrackTools {
@@ -520,12 +520,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val disliked = settings.dislikedTracks.first()
         val matching = known.filter { track ->
             track.source in setOf("local", "soundcloud") && track.durationMs > 0 &&
-                track.id !in listened && !track.isFavorite && track.id.toString() !in disliked &&
+                track.replacementTrackId == null && track.id !in listened && !track.isFavorite && track.id.toString() !in disliked &&
                 (query.isBlank() || track.title.contains(query, true) || track.artist.contains(query, true))
         }.shuffled().take(30).map { com.nexus.music.playback.DiscoveryCandidate(saved = it.displayMetadata()) }
         if (query.isBlank()) return matching
         val existing = known.filter { it.source == "soundcloud" }.mapTo(hashSetOf()) { it.sourceId }
-        val online = SoundCloudRepository.searchTracks(query.trim()).filter {
+        val online = runCatching { SoundCloudRepository.searchTracks(query.trim()) }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException || matching.isEmpty()) throw it
+            emptyList()
+        }.filter {
             it.full && it.durationMs > 0 && it.id.toString() !in existing
         }.map { com.nexus.music.playback.DiscoveryCandidate(online = it) }
         return (matching + online).take(50)
@@ -746,11 +749,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     nexus.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     nexus.contentResolver.openAssetFileDescriptor(uri, "r")!!.use { }
                 }
-                db.withTransaction {
-                    db.trackDao().relink(t.id, uri.toString())
-                    db.trackDao().relinkMoments(t.id, uri.toString())
-                    db.trackDao().relinkReplacements(t.id, uri.toString())
+                val updated = db.withTransaction {
+                    val dao = db.trackDao()
+                    val affected = listOf(t.id) + dao.momentTrackIds(t.id) + dao.replacementUsers(t.id).map { it.id }
+                    dao.relink(t.id, uri.toString())
+                    dao.relinkMoments(t.id, uri.toString())
+                    dao.relinkReplacements(t.id, uri.toString())
+                    affected.distinct().chunked(500).flatMap { dao.getByIds(it) }
                 }
+                updated.forEach { player.applyReplacement(it, retry = false) }
             }.onFailure { messages.tryEmit("Не удалось привязать файл. Проверь доступ и дубликаты.") }
         }
     }

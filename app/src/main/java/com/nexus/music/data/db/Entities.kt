@@ -129,4 +129,4 @@ internal fun TrackEntity.originalAudioUri(): String = when (source) {
 internal fun validReplacement(original: TrackEntity, candidate: TrackEntity): Boolean =
     original.id != candidate.id && original.source in setOf("local", "soundcloud") &&
         candidate.source in setOf("local", "soundcloud") && candidate.replacementTrackId == null &&
-        original.originalAudioUri() != candidate.originalAudioUri()
+        candidate.durationMs > 0L && original.originalAudioUri() != candidate.originalAudioUri()

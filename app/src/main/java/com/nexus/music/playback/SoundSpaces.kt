@@ -32,6 +32,9 @@ internal fun soundSpaceKey(device: AudioDeviceInfo): String {
 
 internal fun currentSoundDevice(manager: AudioManager, playing: Boolean): AudioDeviceInfo? {
     val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.isSink }
+    PlaybackAudioRouting.preferredDeviceId?.let { preferred ->
+        outputs.firstOrNull { it.id == preferred }?.let { return it }
+    }
     if (Build.VERSION.SDK_INT >= 31 && playing) {
         runCatching {
             manager.activePlaybackConfigurations.filter { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA }
