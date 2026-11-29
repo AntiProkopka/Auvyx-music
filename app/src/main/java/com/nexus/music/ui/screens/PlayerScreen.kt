@@ -691,6 +691,9 @@ private fun SoundToolsSheet(
     onDismiss: () -> Unit
 ) {
     val activeProfile by vm.activeSoundProfile.collectAsStateWithLifecycle()
+    val route by vm.soundRoute.collectAsStateWithLifecycle()
+    val space by vm.soundSpaceActive.collectAsStateWithLifecycle()
+    val scene by vm.soundSceneActive.collectAsStateWithLifecycle()
     PlayerBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().weight(1f).testTag("sound-tools-scroll")
             .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
@@ -699,6 +702,11 @@ private fun SoundToolsSheet(
                 Text("Эквалайзер", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = vm::setEqualizerEnabled)
             }
+            Text("Sound Space", style = MaterialTheme.typography.titleSmall)
+            Text(route?.second ?: "Устройство пока не определено", style = MaterialTheme.typography.bodySmall)
+            TextButton(enabled = route != null, onClick = { vm.saveSoundSpace() }) { Text("Сохранить параметры для этого устройства") }
+            if (space) TextButton(onClick = { vm.saveSoundSpace(true) }) { Text("Удалить профиль устройства") }
+            if (scene) TextButton(onClick = vm::stopSoundScene) { Text("Отключить звуковой сценарий") }
             if (activeProfile != null) Text("Звуковой профиль трека · изменения действуют до смены трека",
                 style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -44,6 +44,15 @@ internal fun readSoundBands(encoded: String): List<Float> {
 
 internal class SoundProfileResolver(scope: CoroutineScope, settings: SettingsStore) {
     private var base = SoundSettings()
+    private var spaces = emptyMap<String, SoundSettings>()
+    private var deviceWorking: SoundSettings? = null
+    private var scene: SoundSettings? = null
+    private val _route = MutableStateFlow<Pair<String, String>?>(null)
+    val route = _route.asStateFlow()
+    private val _spaceActive = MutableStateFlow(false)
+    val spaceActive = _spaceActive.asStateFlow()
+    private val _sceneActive = MutableStateFlow(false)
+    val sceneActive = _sceneActive.asStateFlow()
     private var trackId: Long? = null
     private var profiles = emptyMap<Long, SoundOverrides>()
     private var temporary = SoundOverrides()
@@ -55,8 +64,30 @@ internal class SoundProfileResolver(scope: CoroutineScope, settings: SettingsSto
 
     init {
         scope.launch {
+            settings.soundSpaces.collect { saved ->
+                val key = _route.value?.first
+                if (spaces[key] != saved[key]) deviceWorking = saved[key]
+                spaces = saved
+                resolve()
+            }
+        }
+        scope.launch {
             settings.soundSettings.distinctUntilChanged().collect { saved -> updateBase { saved } }
         }
+    }
+
+    fun selectRoute(value: Pair<String, String>?) {
+        if (_route.value?.first == value?.first) return
+        _route.value = value
+        deviceWorking = value?.first?.let(spaces::get)
+        resolve()
+    }
+
+    fun selectScene(value: SoundSettings?) {
+        scene = value
+        temporary = SoundOverrides()
+        _sceneActive.value = value != null
+        resolve()
     }
 
     fun updateBase(update: SoundSettings.() -> SoundSettings) {
@@ -65,7 +96,13 @@ internal class SoundProfileResolver(scope: CoroutineScope, settings: SettingsSto
     }
 
     fun updateTemporary(update: SoundOverrides.() -> SoundOverrides): Boolean {
-        if (_active.value == null) return false
+        if (_active.value == null) {
+            if (scene != null) scene = scene!!.apply(SoundOverrides().update())
+            else if (deviceWorking != null) deviceWorking = deviceWorking!!.apply(SoundOverrides().update())
+            else return false
+            resolve()
+            return true
+        }
         temporary = temporary.update()
         resolve()
         return true
@@ -97,6 +134,7 @@ internal class SoundProfileResolver(scope: CoroutineScope, settings: SettingsSto
         val version = variant?.takeIf { it.first == trackId }?.second
         _active.value = trackId.takeIf { profile != null || version != null }
         if (profile == null && version == null) temporary = SoundOverrides()
-        _effective.value = base.apply(profile).apply(version).apply(temporary)
+        _spaceActive.value = deviceWorking != null
+        _effective.value = (scene ?: deviceWorking ?: base).apply(profile).apply(version).apply(temporary)
     }
 }

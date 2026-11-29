@@ -180,6 +180,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val nickname: StateFlow<String?> = _nickname.asStateFlow()
     val nicknameReady = MutableStateFlow(false)
     internal val soundSettings = nexus.soundProfiles.effective
+    internal val soundRoute = nexus.soundProfiles.route
+    internal val soundSpaceActive = nexus.soundProfiles.spaceActive
+    internal val soundSceneActive = nexus.soundProfiles.sceneActive
+    internal fun saveSoundSpace(remove: Boolean = false) = saveTrackTools {
+        val route = requireNotNull(soundRoute.value) { "Устройство вывода пока не определено" }
+        settings.saveSoundSpace(route.first, if (remove) null else soundSettings.value)
+    }
+    internal fun stopSoundScene() { nexus.soundProfiles.selectScene(null) }
     internal val activeSoundProfile = nexus.soundProfiles.active
     internal val soundProfiles = db.soundProfiles()
 

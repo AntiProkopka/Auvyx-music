@@ -56,6 +56,14 @@ class PlaybackService : MediaSessionService() {
         val app = application as NexusApp
         val settings = app.settings
         val profiles = app.soundProfiles
+        val audioManager = getSystemService(android.media.AudioManager::class.java)
+        serviceScope.launch {
+            while (isActive) {
+                val device = currentSoundDevice(audioManager, player.isPlaying)
+                profiles.selectRoute(device?.let { soundSpaceKey(it) to it.productName.toString() })
+                delay(500L)
+            }
+        }
         var shuffleOptions = ShufflePreferences()
         var historyReady = false
         var optionsReady = false

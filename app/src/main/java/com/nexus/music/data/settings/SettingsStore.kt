@@ -4,6 +4,7 @@ import android.content.Context
 import com.nexus.music.playback.SixBandEqualizer
 import com.nexus.music.playback.SoundSettings
 import com.nexus.music.playback.soundPresets
+import com.nexus.music.playback.encodeSound
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -48,6 +49,21 @@ class SettingsStore(private val context: Context) {
     }
 
     private val store get() = context.nexusDataStore
+    private val spacesKey = stringPreferencesKey("sound_spaces")
+    internal val soundSpaces = store.data.map { prefs ->
+        val json = JSONObject(prefs[spacesKey] ?: "{}")
+        json.keys().asSequence().mapNotNull { key ->
+            runCatching { key to com.nexus.music.playback.decodeSound(json.getJSONObject(key)) }.getOrNull()
+        }.toMap()
+    }
+    internal suspend fun saveSoundSpace(key: String, value: SoundSettings?) {
+        store.edit { prefs ->
+            val json = JSONObject(prefs[spacesKey] ?: "{}")
+            if (value == null) json.remove(key) else json.put(key, value.encodeSound())
+            prefs[spacesKey] = json.toString()
+        }
+    }
+
 
     val themeMode: Flow<String> = store.data.map { prefs ->
         when (prefs[Keys.THEME]) {
@@ -259,6 +275,14 @@ class SettingsStore(private val context: Context) {
                             if (key == "rediscover_hidden" || (key == "disliked_tracks" && value.toLongOrNull() != null))
                                 ids[value.toLongOrNull()]?.toString() else value
                         }.toSet()
+                    }
+                    "sound_spaces" -> {
+                        val raw = JSONObject(data.getString(key))
+                        val checked = JSONObject()
+                        raw.keys().asSequence().take(100).forEach { id ->
+                            checked.put(id, com.nexus.music.playback.decodeSound(raw.getJSONObject(id)).encodeSound())
+                        }
+                        prefs[spacesKey] = checked.toString()
                     }
                     "adaptive_shuffle" -> prefs[shufflePreferencesKey] =
                         com.nexus.music.playback.ShufflePreferences.decode(data.getString(key)).encode()
