@@ -368,7 +368,10 @@ private fun CollectionPanel(title: String, count: Int, cover: String?, favorites
     Row(Modifier.fillMaxWidth().heightIn(min = 102.dp).frosted(MaterialTheme.shapes.large).clickable(onClick = open)
         .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (favorites) {
-            Image(painterResource(R.drawable.glass_liked_songs), null, Modifier.size(76.dp), contentScale = ContentScale.Fit)
+            Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.glass_heartfill), contentDescription = null,
+                    modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            }
         } else ArtTile(cover, null, Modifier.size(76.dp))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

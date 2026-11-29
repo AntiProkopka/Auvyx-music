@@ -399,12 +399,9 @@ private fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
             }
             IconButton(onClick = { vm.player.next() }) { BrandIcon(R.drawable.glass_next, Icons.Default.SkipNext, contentDescription = "Следующий") }
         }
-        LinearProgressIndicator(
-            progress = { (pos.toFloat() / duration.toFloat()).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).height(2.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = Color.Transparent,
-            drawStopIndicator = {}
+        com.nexus.music.ui.components.ClassicMiniProgress(
+            progress = (pos.toFloat() / duration.toFloat()).coerceIn(0f, 1f),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
         )
     }
 }

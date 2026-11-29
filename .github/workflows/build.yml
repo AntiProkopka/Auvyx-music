@@ -3,7 +3,7 @@ run-name: auvyx Alpha 2.1 APK · ${{ github.event_name }}
 
 on:
   push:
-    branches: [ main, master, alpha-2.0-bugfix-cloud, alpha-2.1-glass-ui ]
+    branches: [ main, master, alpha-2.0-bugfix-cloud, alpha-2.1-glass-ui, functional-v5 ]
   pull_request:
   workflow_dispatch:
     inputs:

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.VerticalSlider
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -100,6 +98,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.nexus.music.ui.components.ExpressiveSlider
+import com.nexus.music.ui.components.ClassicEqualizerSlider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -657,16 +656,13 @@ private fun SoundToolsSheet(
                 listOf("60", "150", "400", "1k", "2.4k", "15k").forEachIndexed { index, name ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         val gain = gains.getOrElse(index) { 0f }.coerceIn(-12f, 12f)
-                        val slider = remember { SliderState(gain, 0, -12f..12f) }
-                        slider.value = gain
-                        VerticalSlider(
-                            state = slider,
+                        ClassicEqualizerSlider(
+                            value = gain,
                             onValueChange = { vm.setEqualizerBand(index, it) },
                             modifier = Modifier.height(126.dp).fillMaxWidth().semantics {
                                 contentDescription = "${SixBandEqualizer.FREQUENCIES[index].toInt()} Гц"
                             },
-                            enabled = enabled,
-                            topToBottom = false
+                            enabled = enabled
                         )
                         Text(name, style = MaterialTheme.typography.labelSmall)
                         Text("%+.1f".format(gain), style = MaterialTheme.typography.labelSmall, maxLines = 1)

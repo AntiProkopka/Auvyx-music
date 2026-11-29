@@ -53,7 +53,7 @@ internal fun SoundProfileDialog(vm: AppViewModel, track: TrackEntity, close: () 
                     }
                     gains.forEachIndexed { index, gain ->
                         Text("${SixBandEqualizer.FREQUENCIES[index].toInt()} Гц · %+.1f дБ".format(gain))
-                        Slider(gain, { next ->
+                        ExpressiveSlider(gain, { next ->
                             gains = gains.toMutableList().also { it[index] = next }
                             preset = "custom"
                         }, valueRange = -12f..12f)
@@ -103,5 +103,5 @@ private fun ProfileValue(label: String, value: Float?, inherited: Float, onChang
         Text(if (value == null) "$label · общие настройки" else "$label · %.2f×".format(value), Modifier.weight(1f))
         Switch(value != null, { onChange(if (it) inherited else null) })
     }
-    if (value != null) Slider(value, onChange, valueRange = 0.5f..2f)
+    if (value != null) ExpressiveSlider(value, onChange, valueRange = 0.5f..2f)
 }
