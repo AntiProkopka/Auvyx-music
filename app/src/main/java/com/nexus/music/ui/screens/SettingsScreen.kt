@@ -57,10 +57,12 @@ fun SettingsScreen(vm: AppViewModel) {
     var showIdentity by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("settings-scroll")
-            .padding(horizontal = 16.dp, vertical = 8.dp).padding(bottom = LocalBottomBarPadding.current),
+        modifier = Modifier.fillMaxSize().padding(bottom = LocalBottomBarPadding.current)
+            .testTag("settings-scroll").verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Appearance(vm)
         Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             onClick = { showIdentity = true }) {
@@ -69,7 +71,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text("Статистика, достижения и итоги", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Appearance(vm)
         if (!isGlass) Card(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,

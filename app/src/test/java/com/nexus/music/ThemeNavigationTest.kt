@@ -71,8 +71,8 @@ class ThemeNavigationTest {
         compose.waitUntil(5000) {
             kotlinx.coroutines.runBlocking { settings.glassQuality.first().name } == "High"
         }
-        // Scroll the containing screen before searching for its clipped children.
-        val settingsScroll = compose.onNodeWithTag("settings-scroll")
+        compose.onNodeWithTag("nav-settings").assertIsSelected()
+        val settingsScroll = compose.onNodeWithTag("settings-scroll", useUnmergedTree = true)
         for (attempt in 0 until 12) {
             if (compose.onAllNodesWithTag("appearance-accents").fetchSemanticsNodes().isNotEmpty()) break
             settingsScroll.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 64f) }
@@ -91,6 +91,10 @@ class ThemeNavigationTest {
             }
             org.junit.Assert.assertEquals(accent, kotlinx.coroutines.runBlocking { settings.accent.first() })
         }
+        compose.onNodeWithText("Music Identity").performScrollTo().performClick()
+        compose.onNodeWithText("Твоя музыка в цифрах").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithTag("nav-settings").assertIsSelected()
         compose.onNodeWithText("Material 3 Expressive").performScrollTo().performClick()
         compose.waitUntil(5000) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
