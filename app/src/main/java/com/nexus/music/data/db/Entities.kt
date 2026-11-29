@@ -11,7 +11,8 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["uri"], unique = true),
         Index(value = ["source", "sourceId"], unique = true),
-        Index("momentSourceId")
+        Index("momentSourceId"),
+        Index("replacementTrackId")
     ]
 )
 data class TrackEntity(
@@ -36,7 +37,9 @@ data class TrackEntity(
     val momentSourceId: Long? = null,
     val momentStartMs: Long? = null,
     val momentEndMs: Long? = null,
-    val momentAudioUri: String? = null
+    val momentAudioUri: String? = null,
+    val replacementTrackId: Long? = null,
+    val replacementAudioUri: String? = null
 )
 
 @Entity(tableName = "playlists")
@@ -115,3 +118,15 @@ internal fun favoriteMomentTrack(source: TrackEntity, moment: TrackMoment): Trac
         momentAudioUri = if (source.source == "local") source.uri else android.net.Uri.Builder()
             .scheme("auvyx-sc").authority("track").appendQueryParameter("url", source.sourceUrl ?: source.uri).build().toString())
 }
+
+internal fun TrackEntity.originalAudioUri(): String = when (source) {
+    "local" -> uri
+    "soundcloud" -> android.net.Uri.Builder().scheme("auvyx-sc").authority("track")
+        .appendQueryParameter("url", sourceUrl ?: uri).build().toString()
+    else -> error("Этот источник нельзя использовать как замену")
+}
+
+internal fun validReplacement(original: TrackEntity, candidate: TrackEntity): Boolean =
+    original.id != candidate.id && original.source in setOf("local", "soundcloud") &&
+        candidate.source in setOf("local", "soundcloud") && candidate.replacementTrackId == null &&
+        original.originalAudioUri() != candidate.originalAudioUri()

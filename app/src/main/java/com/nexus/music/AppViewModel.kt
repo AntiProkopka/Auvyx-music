@@ -24,6 +24,7 @@ import com.nexus.music.data.db.artistKey
 import com.nexus.music.data.db.localArtistKey
 import com.nexus.music.data.db.cloudArtistKey
 import com.nexus.music.data.db.linkedArtists
+import com.nexus.music.data.db.validReplacement
 import com.nexus.music.playback.encodeSound
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -63,6 +64,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     internal val smartCollections = db.smartCollections()
     internal val soundVersions = db.soundVersions()
     internal val soundSchedules = db.soundSchedules()
+    internal val smartReplaceTarget = MutableStateFlow<TrackEntity?>(null)
+
+    internal fun offerReplacement(id: Long) = saveTrackTools {
+        val track = db.trackDao().getByIds(listOf(id)).singleOrNull() ?: return@saveTrackTools
+        if (track.source in setOf("local", "soundcloud")) smartReplaceTarget.value = track
+    }
+
+    internal suspend fun findReplacements(original: TrackEntity, query: String): List<com.nexus.music.playback.DiscoveryCandidate> {
+        val known = db.trackDao().getAll()
+        val local = known.filter { validReplacement(original, it) &&
+            (query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true)) }
+            .sortedBy { kotlin.math.abs(it.durationMs - original.durationMs) }.take(30)
+            .map { com.nexus.music.playback.DiscoveryCandidate(saved = it.displayMetadata()) }
+        if (query.isBlank()) return local
+        val existing = known.filter { it.source == "soundcloud" }.mapTo(hashSetOf()) { it.sourceId }
+        val online = runCatching { SoundCloudRepository.searchTracks(query.trim()) }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            if (local.isEmpty()) throw it
+            emptyList()
+        }.filter { it.full && it.durationMs > 0 && it.id.toString() !in existing }
+            .map { com.nexus.music.playback.DiscoveryCandidate(online = it) }
+        return local + online
+    }
+
+    internal suspend fun confirmReplacement(original: TrackEntity, candidate: com.nexus.music.playback.DiscoveryCandidate) {
+        val selected = candidate.saved ?: ensureSoundCloudTrack(requireNotNull(candidate.online))
+        if (selected.source == "local") withContext(Dispatchers.IO) {
+            val offline = com.nexus.music.data.local.OfflineAudio.existingFile(nexus, selected.uri)
+            if (offline == null) requireNotNull(nexus.contentResolver.openAssetFileDescriptor(Uri.parse(selected.uri), "r")).use { }
+        }
+        db.trackDao().replaceAudio(original.id, selected.id)
+        val updated = db.trackDao().getByIds(listOf(original.id)).single()
+        player.applyReplacement(updated, retry = true)
+        smartReplaceTarget.value = null
+        messages.emit("Источник заменён. Медиатека, настройки и история сохранены.")
+    }
+
+    internal fun undoReplacement(track: TrackEntity) = saveTrackTools {
+        db.trackDao().setReplacement(track.id, null, null)
+        db.trackDao().getByIds(listOf(track.id)).singleOrNull()?.let { player.applyReplacement(it, retry = false) }
+        smartReplaceTarget.value = null
+    }
+
     internal val artistLinks = db.artistLinks()
     internal val originalArtists = db.trackDao().observeAll().map { rows ->
         rows.filter { it.source in setOf("local", "soundcloud") }.distinctBy { it.artistKey() }
@@ -705,6 +749,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 db.withTransaction {
                     db.trackDao().relink(t.id, uri.toString())
                     db.trackDao().relinkMoments(t.id, uri.toString())
+                    db.trackDao().relinkReplacements(t.id, uri.toString())
                 }
             }.onFailure { messages.tryEmit("Не удалось привязать файл. Проверь доступ и дубликаты.") }
         }
@@ -714,8 +759,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val derived = db.trackDao().momentTrackIds(t.id)
+                val replacementUsers = db.trackDao().replacementUsers(t.id).map { it.id }
                 nexus.offline.remove(t) { library.deleteTracks(listOf(t.id)) }
                 player.removeTracks((derived + t.id).toSet())
+                db.trackDao().getByIds(replacementUsers).forEach { player.applyReplacement(it, retry = false) }
                 messages.tryEmit("Трек удалён из медиатеки")
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel

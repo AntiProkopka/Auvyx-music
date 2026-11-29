@@ -77,6 +77,7 @@ class PlayerController internal constructor(
     val position: StateFlow<Long> = _position.asStateFlow()
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val errors = _errors
+    internal val replacementRequest = MutableStateFlow<Long?>(null)
 
     private var controller: MediaController? = null
     private var connecting = false
@@ -125,6 +126,7 @@ class PlayerController internal constructor(
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "Ошибка воспроизведения", error)
             _errors.tryEmit("Не удалось воспроизвести трек: ${error.cause?.message ?: error.errorCodeName}")
+            if (!discovering && rangePreview.value == null) replacementRequest.value = controller?.currentMediaItem?.mediaId?.toLongOrNull()
         }
     }
 
@@ -544,6 +546,23 @@ class PlayerController internal constructor(
         refreshState()
     }
 
+    internal fun applyReplacement(track: TrackEntity, retry: Boolean) = withController { c ->
+        if (!track.hasEnabledSource || !c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return@withController
+        val updated = toMediaItem(track)
+        val current = c.currentMediaItem?.mediaId == updated.mediaId
+        if (current) { c.pause(); clearPlaybackOverrides() }
+        for (index in 0 until c.mediaItemCount) {
+            if (c.getMediaItemAt(index).mediaId == updated.mediaId) c.replaceMediaItem(index, updated)
+        }
+        if (current) {
+            c.seekToDefaultPosition()
+            c.prepare()
+            if (retry) c.play()
+        }
+        rebuildQueue()
+        refreshState()
+    }
+
     fun removeTracks(ids: Set<Long>) = withController { c ->
         for (i in c.mediaItemCount - 1 downTo 0) {
             val id = c.getMediaItemAt(i).mediaId.toLongOrNull()
@@ -561,7 +580,9 @@ class PlayerController internal constructor(
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
         display.artworkUri?.let { metadata.setArtworkUri(Uri.parse(it)) }
 
-        val mediaUri = if (track.source == "moment") {
+        val mediaUri = if (track.replacementTrackId != null && !track.replacementAudioUri.isNullOrBlank()) {
+            Uri.parse(track.replacementAudioUri)
+        } else if (track.source == "moment") {
             Uri.parse(requireNotNull(track.momentAudioUri))
         } else if (track.source in setOf("spotify", "youtube")) {
             val scheme = if (track.source == "spotify") "auvyx-spotify" else "auvyx-yt"
@@ -581,7 +602,7 @@ class PlayerController internal constructor(
             .setMediaId(track.id.toString())
             .setUri(mediaUri)
             .setMediaMetadata(metadata.build())
-        if (track.source == "soundcloud" || mediaUri.scheme == "auvyx-sc") {
+        if (mediaUri.scheme == "auvyx-sc") {
             builder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
         if (track.source == "moment") {

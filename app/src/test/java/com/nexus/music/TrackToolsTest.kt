@@ -112,6 +112,29 @@ class TrackToolsTest {
         assertEquals(0L to 12000L, com.nexus.music.playback.discoveryRange(12000L))
     }
 
+    @Test fun smartReplaceKeepsOriginalIdFavoriteAndHistory() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), NexusDatabase::class.java).build()
+        try {
+            val dao = db.trackDao()
+            val original = dao.insertOrIgnore(TrackEntity(uri = "content://test/missing", title = "Original",
+                artist = "Artist", album = "", addedAt = 1, durationMs = 4000, isFavorite = true))
+            val replacement = dao.insertOrIgnore(TrackEntity(uri = "content://test/alternative", title = "Alternative",
+                artist = "Artist", album = "", addedAt = 1, durationMs = 4000))
+            db.historyDao().insert(HistoryEntity(trackId = original, playedAt = 1))
+            val list = db.playlistDao().insertPlaylist(PlaylistEntity(name = "Keep", createdAt = 1))
+            db.playlistDao().insertLink(PlaylistTrackEntity(playlistId = list, trackId = original, position = 0))
+            dao.replaceAudio(original, replacement)
+            val row = dao.observeFavorites().first().single()
+            assertEquals(original, row.id)
+            assertEquals(replacement, row.replacementTrackId)
+            assertEquals("content://test/alternative", row.replacementAudioUri)
+            assertEquals(original, db.historyDao().observeRecent(5).first().single().id)
+            assertEquals(original, db.playlistDao().observeTracks(list).first().single().id)
+            dao.deleteByIds(listOf(replacement))
+            assertNull(dao.observeFavorites().first().single().replacementTrackId)
+        } finally { db.close() }
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),

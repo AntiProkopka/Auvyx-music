@@ -28,7 +28,7 @@ import java.util.UUID
 private enum class Tool(val label: String) {
     Gain("Индивидуальная громкость"), Fragments("Музыкальные фрагменты"), Moments("Моменты"),
     Tags("Музыкальные теги"), Links("Связанные композиции"), Rediscover("Когда-то на повторе"),
-    SoundProfile("Звуковой профиль трека"), Versions("Sound Versions"), Metadata("Personal Metadata")
+    SoundProfile("Звуковой профиль трека"), Versions("Sound Versions"), Metadata("Personal Metadata"), Replace("Smart Replace")
 }
 
 @Composable
@@ -52,6 +52,7 @@ internal fun TrackToolsHost(vm: AppViewModel) {
                 Tool.SoundProfile -> SoundProfileDialog(vm, selected) { tool = null }
                 Tool.Versions -> SoundVersionsDialog(vm, selected) { tool = null }
                 Tool.Metadata -> PersonalMetadataDialog(vm, selected) { tool = null }
+                Tool.Replace -> SmartReplaceDialog(vm, selected) { tool = null }
                 Tool.Rediscover, Tool.Moments, null -> Unit
             }
         }

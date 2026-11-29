@@ -81,6 +81,13 @@ internal object LibraryImport {
                 existing[path] = item.copy(id = id)
                 tracks[old] = id
             }
+            for (row in tables.rows("tracks")) {
+                if (!row.isNull("replacementTrackId")) {
+                    val original = tracks.getValue(row.getLong("id"))
+                    val candidate = tracks.getValue(row.getLong("replacementTrackId"))
+                    dao.replaceAudio(original, candidate)
+                }
+            }
             val lists = db.playlistDao()
             for (row in tables.rows("playlists")) {
                 val old = row.getLong("id")

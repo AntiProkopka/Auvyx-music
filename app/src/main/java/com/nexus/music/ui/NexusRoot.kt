@@ -322,6 +322,12 @@ fun NexusRoot(vm: AppViewModel) {
             }
         }
     }
+    val replacementRequest by vm.player.replacementRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(replacementRequest) {
+        replacementRequest?.let { vm.offerReplacement(it); vm.player.replacementRequest.value = null }
+    }
+    val replacement by vm.smartReplaceTarget.collectAsStateWithLifecycle()
+    replacement?.let { track -> com.nexus.music.ui.components.SmartReplaceDialog(vm, track) { vm.smartReplaceTarget.value = null } }
     com.nexus.music.ui.components.TrackToolsHost(vm)
     FirstRunNicknameDialog(vm)
 }

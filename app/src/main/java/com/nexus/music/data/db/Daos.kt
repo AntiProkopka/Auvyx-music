@@ -81,8 +81,35 @@ interface TrackDao {
     @Query("UPDATE tracks SET momentAudioUri = :uri WHERE momentSourceId = :sourceId")
     suspend fun relinkMoments(sourceId: Long, uri: String)
 
+    @Query("UPDATE tracks SET replacementTrackId = :candidateId, replacementAudioUri = :audio WHERE id = :id")
+    suspend fun setReplacement(id: Long, candidateId: Long?, audio: String?)
+
+    @Query("SELECT * FROM tracks WHERE replacementTrackId = :id")
+    suspend fun replacementUsers(id: Long): List<TrackEntity>
+
+    @Query("UPDATE tracks SET replacementAudioUri = :uri WHERE replacementTrackId = :id")
+    suspend fun relinkReplacements(id: Long, uri: String)
+
+    @Query("UPDATE tracks SET replacementTrackId = NULL, replacementAudioUri = NULL WHERE replacementTrackId IN (:ids)")
+    suspend fun clearReplacementsFor(ids: List<Long>)
+
     @Query("DELETE FROM tracks WHERE id IN (:ids) OR momentSourceId IN (:ids)")
-    suspend fun deleteByIds(ids: List<Long>)
+    suspend fun deleteTracksAndMoments(ids: List<Long>)
+
+    @Transaction
+    suspend fun deleteByIds(ids: List<Long>) {
+        clearReplacementsFor(ids)
+        deleteTracksAndMoments(ids)
+    }
+
+    @Transaction
+    suspend fun replaceAudio(id: Long, candidateId: Long) {
+        val original = getByIds(listOf(id)).single()
+        val candidate = getByIds(listOf(candidateId)).single()
+        require(validReplacement(original, candidate)) { "Эту композицию нельзя использовать как замену" }
+        require(replacementUsers(id).isEmpty()) { "Композиция уже используется как замена другой записи" }
+        setReplacement(id, candidateId, candidate.originalAudioUri())
+    }
 
     @Transaction
     suspend fun saveFavoriteMoment(source: TrackEntity, moment: TrackMoment): Long {
