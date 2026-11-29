@@ -12,16 +12,17 @@ OUT = Path("glass-screens")
 OUT.mkdir(exist_ok=True)
 
 
-def adb(*args, binary=False):
-    return subprocess.check_output(["adb", *args], text=not binary, timeout=30)
+def adb(*args, binary=False, timeout=30):
+    return subprocess.check_output(["adb", *args], text=not binary, timeout=timeout)
 
 
 def tree():
-    adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-    return ET.fromstring(adb("exec-out", "cat", "/sdcard/window.xml", binary=True))
+    adb("shell", "rm", "-f", "/sdcard/window.xml", timeout=10)
+    adb("shell", "uiautomator", "dump", "/sdcard/window.xml", timeout=18)
+    return ET.fromstring(adb("exec-out", "cat", "/sdcard/window.xml", binary=True, timeout=10))
 
 
-def find(label, timeout=30):
+def find(label, timeout=75):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         try:
@@ -35,8 +36,8 @@ def find(label, timeout=30):
             for node in nodes:
                 if label.strip() in ((node.get("text") or "").strip(), (node.get("content-desc") or "").strip()):
                     return node
-        except (subprocess.CalledProcessError, ET.ParseError):
-            pass
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as exc:
+            print(f"UI query retry for {label!r}: {exc}", flush=True)
         time.sleep(.4)
     raise RuntimeError(f"Could not find {label!r} on screen")
 
@@ -161,7 +162,14 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        screenshot("error")
-        (OUT / "error-ui.xml").write_bytes(ET.tostring(tree(), encoding="utf-8"))
-        (OUT / "logcat.txt").write_text(adb("logcat", "-d", "-t", "800"))
+        # A failed screenshot must not replace the original test exception.
+        for capture in (
+            lambda: screenshot("error"),
+            lambda: (OUT / "error-ui.xml").write_bytes(ET.tostring(tree(), encoding="utf-8")),
+            lambda: (OUT / "logcat.txt").write_text(adb("logcat", "-d", "-t", "800", timeout=15)),
+        ):
+            try:
+                capture()
+            except Exception as diagnostic_error:
+                print(f"Diagnostic capture failed: {diagnostic_error}", flush=True)
         raise

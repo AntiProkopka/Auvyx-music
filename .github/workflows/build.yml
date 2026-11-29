@@ -199,14 +199,29 @@ jobs:
           sudo chmod a+rw /dev/kvm
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
           echo no | avdmanager create avd -n glass -k "system-images;android-35;google_apis;x86_64" --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd glass -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd glass -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 3072 -cores 2 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/emu.pid"
+          timeout 300 bash -c 'until timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$(cat "$RUNNER_TEMP/emu.pid")" || exit 1; sleep 2; done'
           adb shell input keyevent 82
+          # Keep the design viewport at 390 x 868 dp with fewer rendered pixels.
+          adb shell wm size 780x1736
+          adb shell wm density 320
           adb install apk/app-debug.apk
       - name: Verify Glass UI and capture device screenshots
         env:
           AUVYX_FUNCTIONAL_V5: ${{ github.ref == 'refs/heads/functional-v5' && '1' || '0' }}
         run: python3 .github/scripts/glass-emulator.py
+      - name: Preserve emulator diagnostics
+        if: always()
+        run: |
+          mkdir -p glass-screens
+          cp "$RUNNER_TEMP/emu.log" glass-screens/emulator-host.log 2>/dev/null || true
+          free -h > glass-screens/host-memory.txt
+          ps -eo pid,comm,rss,%cpu --sort=-rss | head -40 > glass-screens/host-processes.txt || true
+          timeout 10 adb devices -l > glass-screens/adb-devices.txt 2>&1 || true
+          timeout 20 adb logcat -d -t 2000 > glass-screens/logcat-final.txt 2>&1 || true
+          timeout 15 adb shell dumpsys activity lastanr > glass-screens/last-anr.txt 2>&1 || true
+          sudo dmesg | tail -150 > glass-screens/kernel-tail.txt || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
