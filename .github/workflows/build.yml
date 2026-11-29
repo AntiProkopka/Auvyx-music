@@ -182,7 +182,7 @@ jobs:
           fi
 
   glass-emulator:
-    if: github.ref == 'refs/heads/alpha-2.1-glass-ui'
+    if: github.ref == 'refs/heads/alpha-2.1-glass-ui' || github.ref == 'refs/heads/functional-v5'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -204,6 +204,8 @@ jobs:
           adb shell input keyevent 82
           adb install apk/app-debug.apk
       - name: Verify Glass UI and capture device screenshots
+        env:
+          AUVYX_FUNCTIONAL_V5: ${{ github.ref == 'refs/heads/functional-v5' && '1' || '0' }}
         run: python3 .github/scripts/glass-emulator.py
       - uses: actions/upload-artifact@v7
         if: always()

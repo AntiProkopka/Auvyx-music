@@ -1,11 +1,13 @@
 """Exercise the installed APK on the disposable CI emulator and capture its screen."""
 from pathlib import Path
 import re
+import os
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 
 PACKAGE = "com.nexus.music"
+V5 = os.environ.get("AUVYX_FUNCTIONAL_V5") == "1"
 OUT = Path("glass-screens")
 OUT.mkdir(exist_ok=True)
 
@@ -49,6 +51,13 @@ def tap(label):
     touch_node(find(label))
 
 
+def long_tap(label):
+    node = find(label)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    adb("shell", "input", "swipe", x, y, x, y, "750")
+
+
 def screenshot(name):
     time.sleep(.5)
     data = adb("exec-out", "screencap", "-p", binary=True)
@@ -81,6 +90,11 @@ def main():
     tap("Настройки")
     find("auvyx Classic")
     screenshot("03-appearance")
+    if V5:
+        tap("Music Identity")
+        find("Твоя музыка в цифрах")
+        screenshot("03a-music-identity")
+        adb("shell", "input", "keyevent", "4")
     tap("Material 3 Expressive")
     tap("Главная")
     find("auvyx  /  MUSIC")
@@ -103,9 +117,28 @@ def main():
     tap("Обложка")
     find("сейчас играет")
     screenshot("06-player")
+    if V5:
+        long_tap("Повтор")
+        find("Smart Repeat")
+        screenshot("06a-repeat-menu")
+        tap("Smart Repeat")
+        find("Всего воспроизведений")
+        screenshot("06b-repeat-count")
+        adb("shell", "input", "keyevent", "4")
+        long_tap("Перемешать")
+        find("Adaptive Shuffle")
+        screenshot("06c-shuffle-menu")
+        adb("shell", "input", "keyevent", "4")
     tap("Очередь")
     find("Убрать из очереди")
     screenshot("07-queue")
+    if V5:
+        tap("Начать временную очередь")
+        find("Временная очередь активна")
+        screenshot("07a-temporary-queue")
+        tap("Вернуться к прежней очереди")
+        find("Убрать из очереди")
+        screenshot("07b-restored-queue")
     tap("Закрыть очередь")
     tap("Studio Test")
     find("Подписаться")
