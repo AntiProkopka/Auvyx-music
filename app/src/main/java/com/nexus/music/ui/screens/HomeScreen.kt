@@ -46,6 +46,8 @@ fun HomeScreen(vm: AppViewModel) {
     val recent by vm.recent.collectAsStateWithLifecycle()
     val current by vm.player.state.collectAsStateWithLifecycle()
     var pending by remember { mutableStateOf<TrackEntity?>(null) }
+    var discovery by remember { mutableStateOf(false) }
+    if (discovery) com.nexus.music.ui.components.DiscoveryDialog(vm) { discovery = false }
 
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greeting = when (hour) {
@@ -86,6 +88,11 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
+        item {
+            FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { discovery = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text("Discovery Mode · открыть новую музыку")
+            }
+        }
         if (tracks.isEmpty()) {
             item {
                 ElevatedCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.extraLarge) {

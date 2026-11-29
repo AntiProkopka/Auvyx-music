@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import com.nexus.music.data.backup.LibraryExport
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -466,6 +467,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 messages.tryEmit("Не удалось подготовить трек SoundCloud")
             }
         }
+    }
+
+    private val discoveryLock = kotlinx.coroutines.sync.Mutex()
+    internal suspend fun discoveryCandidates(query: String): List<com.nexus.music.playback.DiscoveryCandidate> {
+        val known = db.trackDao().getAll()
+        val listened = db.historyDao().observeCounts().first().mapTo(hashSetOf()) { it.trackId }
+        val disliked = settings.dislikedTracks.first()
+        val matching = known.filter { track ->
+            track.source in setOf("local", "soundcloud") && track.durationMs > 0 &&
+                track.id !in listened && !track.isFavorite && track.id.toString() !in disliked &&
+                (query.isBlank() || track.title.contains(query, true) || track.artist.contains(query, true))
+        }.shuffled().take(30).map { com.nexus.music.playback.DiscoveryCandidate(saved = it.displayMetadata()) }
+        if (query.isBlank()) return matching
+        val existing = known.filter { it.source == "soundcloud" }.mapTo(hashSetOf()) { it.sourceId }
+        val online = SoundCloudRepository.searchTracks(query.trim()).filter {
+            it.full && it.durationMs > 0 && it.id.toString() !in existing
+        }.map { com.nexus.music.playback.DiscoveryCandidate(online = it) }
+        return (matching + online).take(50)
+    }
+
+    internal suspend fun playDiscovery(candidate: com.nexus.music.playback.DiscoveryCandidate): TrackEntity =
+        discoveryLock.withLock {
+            require(player.beginDiscovery()) { "Закройте временную очередь перед запуском Discovery" }
+            val track = candidate.saved ?: ensureSoundCloudTrack(requireNotNull(candidate.online))
+            player.previewDiscovery(track)
+            track
+        }
+
+    internal fun endDiscovery() {
+        viewModelScope.launch { discoveryLock.withLock { player.endDiscovery() } }
+    }
+
+    internal fun likeDiscovery(track: TrackEntity) = saveTrackTools {
+        db.trackDao().setFavorite(track.id, true)
     }
 
     fun playSoundCloud(results: List<SoundCloudTrack>, index: Int) {

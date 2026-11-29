@@ -85,6 +85,7 @@ class PlayerController internal constructor(
     private var queue: List<QueueItem> = emptyList()
     private var saveParametersJob: Job? = null
     private var queueWriteRevision = 0L
+    private var discovering = false
     internal val finiteRepeat = repeatSession.state
     internal val temporaryQueue = settings.temporaryQueue.stateIn(scope, SharingStarted.Eagerly, null)
     private val _queueMemoryBusy = MutableStateFlow(false)
@@ -116,7 +117,7 @@ class PlayerController internal constructor(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED && (controller?.mediaItemCount ?: 0) > 0 &&
-                temporaryQueue.value != null && !_queueMemoryBusy.value) {
+                temporaryQueue.value != null && !_queueMemoryBusy.value && !discovering) {
                 restorePreviousQueue()
             }
         }
@@ -258,6 +259,58 @@ class PlayerController internal constructor(
             } finally {
                 _queueMemoryBusy.value = false
             }
+        }
+    }
+
+    internal suspend fun beginDiscovery(): Boolean {
+        if (discovering) return true
+        if (_queueMemoryBusy.value || settings.temporaryQueue.first() != null) return false
+        val current = controller ?: return false
+        if (connecting) return false
+        discovering = true
+        if (current.mediaItemCount > 0) {
+            beginTemporaryQueue()
+            val ready = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                queueMemoryBusy.first { !it }
+                settings.temporaryQueue.first() != null && current.mediaItemCount == 0
+            } == true
+            if (!ready) {
+                discovering = false
+                return false
+            }
+        }
+        return true
+    }
+
+    internal fun previewDiscovery(track: TrackEntity) = withController { c ->
+        if (!discovering || !track.hasEnabledSource || track.durationMs <= 0) return@withController
+        c.pause()
+        clearPlaybackOverrides()
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        val (start, end) = discoveryRange(track.durationMs)
+        rangePreview.value = com.nexus.music.data.db.TrackMoment(
+            java.util.UUID.randomUUID().toString(), track.id, start, end, "Discovery")
+        c.setMediaItems(listOf(toMediaItem(track)), 0, start)
+        c.prepare()
+        c.play()
+    }
+
+    internal suspend fun endDiscovery() {
+        if (!discovering) return
+        val c = controller
+        if (_queueMemoryBusy.value) queueMemoryBusy.first { !it }
+        discovering = false
+        c?.pause()
+        rangePreview.value = null
+        if (settings.temporaryQueue.first() != null) {
+            restorePreviousQueue()
+        } else if (c != null) {
+            c.stop()
+            c.clearMediaItems()
+            rebuildQueue()
+            refreshState()
+            persistQueue()
         }
     }
 
@@ -624,7 +677,7 @@ class PlayerController internal constructor(
         val c = controller ?: return
         val item = c.currentMediaItem ?: return
         val id = item.mediaId
-        if (rangePreview.value != null || id == lastLoggedId) return
+        if (discovering || rangePreview.value != null || id == lastLoggedId) return
         lastLoggedId = id
         val trackId = id.toLongOrNull() ?: return
         scope.launch {

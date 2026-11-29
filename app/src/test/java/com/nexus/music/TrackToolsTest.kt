@@ -106,6 +106,12 @@ class TrackToolsTest {
         assertEquals(setOf(c), linkedArtists(c, links.take(1)))
     }
 
+    @Test fun discoveryClipsStayInsideActualDuration() {
+        assertEquals(0L to 5000L, com.nexus.music.playback.discoveryRange(5000L))
+        assertEquals(10000L to 22000L, com.nexus.music.playback.discoveryRange(30000L))
+        assertEquals(0L to 12000L, com.nexus.music.playback.discoveryRange(12000L))
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),
