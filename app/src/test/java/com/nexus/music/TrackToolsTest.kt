@@ -16,6 +16,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class)
 class TrackToolsTest {
+    @Test fun momentRestrictionIsExclusiveAndReversible() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), NexusDatabase::class.java).build()
+        try {
+            val id = db.trackDao().insertOrIgnore(TrackEntity(uri = "content://test/moment", title = "Song",
+                artist = "Artist", album = "", addedAt = 1, durationMs = 4000))
+            val tools = db.trackTools()
+            val a = TrackMoment("a", id, 100, 1000, "A")
+            val b = TrackMoment("b", id, 1500, 2500, "B")
+            val skip = SkipRange(id, 50, 90, "", true)
+            tools.putRange(skip)
+            tools.restrictToMoment(a)
+            tools.restrictToMoment(b)
+            assertEquals(listOf(b.copy(restrictPlayback = true)), tools.restrictedMoments().first())
+            assertEquals(2, tools.moments(id).first().size)
+            tools.clearMomentRestriction(id)
+            assertTrue(tools.restrictedMoments().first().isEmpty())
+            assertEquals(listOf(skip), tools.ranges(id).first())
+        } finally { db.close() }
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),

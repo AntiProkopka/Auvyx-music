@@ -174,6 +174,7 @@ class LibraryRegressionTest {
         db.close()
         context.openOrCreateDatabase("nexus.db", Context.MODE_PRIVATE, null).use { old ->
             old.execSQL("DROP TABLE listening_spans")
+            old.execSQL("ALTER TABLE track_moments DROP COLUMN restrictPlayback")
             old.version = 10
         }
         val upgraded = NexusDatabase.create(context)

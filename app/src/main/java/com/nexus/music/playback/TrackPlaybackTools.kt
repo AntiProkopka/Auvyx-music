@@ -59,6 +59,12 @@ internal class TrackPlaybackTools(
             field = value
             normalizedDuration = 0L
         }
+    var restrictions: Map<Long, TrackMoment> = emptyMap()
+        set(value) {
+            if (field != value) restrictedEndRequested = false
+            field = value
+        }
+    private var restrictedEndRequested = false
     private var previewEnd: androidx.media3.exoplayer.PlayerMessage? = null
     private var job: Job? = null
     private var guardedRange: LongRange? = null
@@ -101,6 +107,7 @@ internal class TrackPlaybackTools(
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         resetFade()
+        restrictedEndRequested = false
         guardedRange = null
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) manualRange = null
         normalizedDuration = 0L
@@ -141,6 +148,7 @@ internal class TrackPlaybackTools(
     override fun onPositionDiscontinuity(
         oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
     ) {
+        if (!commandedSeek && reason == Player.DISCONTINUITY_REASON_SEEK) restrictedEndRequested = false
         if (reason != Player.DISCONTINUITY_REASON_SEEK || commandedSeek || autoTarget == newPosition.positionMs) {
             autoTarget = null
             return
@@ -168,6 +176,23 @@ internal class TrackPlaybackTools(
             if (active.endMs > player.duration) clearMoment()
             else if (position >= active.endMs) seek(active.startMs)
             return 50L
+        }
+
+        val restriction = player.currentMediaItem?.mediaId?.toLongOrNull()?.let { restrictions[it] }
+        val restrictedEnd = restriction?.endMs
+        if (restriction != null && restrictedEnd != null && restriction.startMs >= 0 &&
+            restrictedEnd > restriction.startMs && restrictedEnd <= player.duration) {
+            resetFade()
+            // Explicit Moment playback takes priority over ordinary Smart Skip ranges.
+            if (position < restriction.startMs) {
+                restrictedEndRequested = false
+                seek(restriction.startMs)
+            } else if (position >= restrictedEnd && !restrictedEndRequested) {
+                restrictedEndRequested = true
+                // Let Media3 handle the actual end, including normal/finite repeat.
+                seek(player.duration)
+            } else if (position < restrictedEnd) restrictedEndRequested = false
+            return 25L
         }
 
         val now = SystemClock.elapsedRealtime()

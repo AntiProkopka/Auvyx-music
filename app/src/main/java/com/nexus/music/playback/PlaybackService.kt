@@ -148,6 +148,9 @@ class PlaybackService : MediaSessionService() {
         val trackPlayback = TrackPlaybackTools(player, serviceScope, app.activeMoment, app.rangePreview,
             setSkipGain = { crossfade?.setSkipGain(it) }) { app.activeMoment.value = null }
         player.addListener(trackPlayback)
+        serviceScope.launch { tools.restrictedMoments().collect { rows ->
+            trackPlayback.restrictions = rows.associateBy { it.trackId }
+        } }
         serviceScope.launch { app.rangePreview.collect { trackPlayback.schedulePreviewEnd() } }
         var skips = emptyMap<Long, List<com.nexus.music.data.db.SkipRange>>()
         fun updateRanges() {
@@ -162,7 +165,7 @@ class PlaybackService : MediaSessionService() {
         })
         crossfade?.canMixTrack = { id ->
             val trackId = id.toLongOrNull()
-            trackId !in skips && !profiles.hasProfile(trackId) && app.activeMoment.value?.trackId?.toString() != id && app.rangePreview.value == null
+            trackId !in skips && trackId !in trackPlayback.restrictions && !profiles.hasProfile(trackId) && app.activeMoment.value?.trackId?.toString() != id && app.rangePreview.value == null
         }
         serviceScope.launch { tools.allActiveRanges().collect { rows -> skips = rows.groupBy { it.trackId }; updateRanges() } }
         serviceScope.launch { tools.gains().collect { rows ->

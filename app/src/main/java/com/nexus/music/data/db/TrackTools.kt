@@ -29,7 +29,8 @@ data class TrackMoment(
     val startMs: Long,
     val endMs: Long?,
     val name: String,
-    @ColumnInfo(defaultValue = "0") val createdAt: Long = 0L
+    @ColumnInfo(defaultValue = "0") val createdAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val restrictPlayback: Boolean = false
 )
 
 @Entity(tableName = "tags", indices = [Index(value = ["normalized"], unique = true)])
@@ -83,6 +84,16 @@ abstract class TrackToolsDao {
     abstract fun moments(id: Long): Flow<List<TrackMoment>>
     @Query("SELECT * FROM track_moments WHERE id = :id")
     abstract suspend fun momentById(id: String): TrackMoment?
+    @Query("SELECT * FROM track_moments WHERE restrictPlayback = 1 AND endMs IS NOT NULL")
+    abstract fun restrictedMoments(): Flow<List<TrackMoment>>
+    @Query("UPDATE track_moments SET restrictPlayback = 0 WHERE trackId = :trackId")
+    abstract suspend fun clearMomentRestriction(trackId: Long)
+    @Transaction
+    open suspend fun restrictToMoment(row: TrackMoment) {
+        require(row.endMs != null && row.endMs > row.startMs && row.startMs >= 0)
+        clearMomentRestriction(row.trackId)
+        putMoment(row.copy(restrictPlayback = true))
+    }
     @Upsert abstract suspend fun putMoment(row: TrackMoment)
     @Delete abstract suspend fun deleteMoment(row: TrackMoment)
 

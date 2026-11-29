@@ -250,7 +250,8 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
                         else vm.saveTrackTools {
                             if (next != null) vm.trackTools.replaceRange(value.range, next)
                             else vm.trackTools.putMoment(TrackMoment(value.momentId, track.id, first, momentEnd,
-                                name.trim().ifBlank { "Момент" }, value.moment?.createdAt ?: System.currentTimeMillis()))
+                                name.trim().ifBlank { "Момент" }, value.moment?.createdAt ?: System.currentTimeMillis(),
+                                value.moment?.restrictPlayback == true && momentEnd != null))
                             select(RangeDraft(), first, last)
                         }
                     }) { Text("Сохранить") }
@@ -270,6 +271,10 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
         if (moments) items(saved, key = { "saved-moment:${it.id}" }) { row ->
             Text(row.name)
             Text(mark(row.startMs, row.endMs), style = MaterialTheme.typography.bodySmall)
+            if (row.endMs != null) TextButton(enabled = canEdit || row.restrictPlayback, onClick = { vm.saveTrackTools {
+                if (row.restrictPlayback) vm.trackTools.clearMomentRestriction(track.id)
+                else vm.trackTools.restrictToMoment(row)
+            } }) { Text(if (row.restrictPlayback) "Восстановить весь трек" else "Играть только этот момент") }
             Row {
                 TextButton(enabled = canEdit, onClick = { vm.player.playMoment(track, row, false); close() }) { Text("Играть") }
                 if (row.endMs != null) TextButton(enabled = canEdit, onClick = { vm.player.playMoment(track, row, true); close() }) { Text("Повторять") }
