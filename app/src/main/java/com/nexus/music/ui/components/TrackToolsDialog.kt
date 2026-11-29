@@ -12,6 +12,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -331,12 +335,23 @@ internal fun ToolList(title: String, close: () -> Unit, state: LazyListState = r
 }
 
 @Composable
-internal fun LibraryTrackTools(vm: AppViewModel) {
+internal fun LibraryTrackTools(vm: AppViewModel, classicTiles: Boolean = false) {
     var section by remember { mutableStateOf<Tool?>(null) }
     var schedule by remember { mutableStateOf(false) }
     if (schedule) SoundScheduleDialog(vm) { schedule = false }
     val close = { section = null }
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    if (classicTiles) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ClassicToolTile("Моменты", "Любимые фрагменты", androidx.compose.material.icons.Icons.Default.ContentCut, Modifier.weight(1f)) { section = Tool.Moments }
+                ClassicToolTile("Rediscover", "Когда-то на повторе", androidx.compose.material.icons.Icons.Default.History, Modifier.weight(1f)) { section = Tool.Rediscover }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ClassicToolTile("Теги", "Твоя классификация", androidx.compose.material.icons.Icons.Default.Label, Modifier.weight(1f)) { section = Tool.Tags }
+                ClassicToolTile("Сценарии", "Sound Schedule", androidx.compose.material.icons.Icons.Default.CalendarToday, Modifier.weight(1f)) { schedule = true }
+            }
+        }
+    } else Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = { section = Tool.Tags }) { Text("Теги") }
         TextButton(onClick = { section = Tool.Moments }) { Text("Моменты") }
         TextButton(onClick = { section = Tool.Rediscover }) { Text(Tool.Rediscover.label) }

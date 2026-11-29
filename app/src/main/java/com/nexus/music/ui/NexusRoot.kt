@@ -178,7 +178,7 @@ fun NexusRoot(vm: AppViewModel) {
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbar) },
                     topBar = {
-                        if (route != "player" && !(route == "search" && !glass) && route?.startsWith("playlist") != true) {
+                        if (route != "player" && !(route == "search" && !glass) && !(route == "library" && glass) && route?.startsWith("playlist") != true) {
                             if (glass) {
                                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                                     .padding(horizontal = 19.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

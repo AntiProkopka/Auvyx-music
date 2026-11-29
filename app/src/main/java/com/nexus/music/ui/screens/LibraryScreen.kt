@@ -91,6 +91,8 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
     var pending by remember { mutableStateOf<TrackEntity?>(null) }
     var creatingPlaylist by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
+    var importOpen by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(glass && tab != 7) { savedTab = 7 }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.addFiles(uris)
@@ -115,7 +117,21 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Card(
+        if (glass && tab == 7) {
+            ClassicLibraryOverview(vm, collection, favorites, playlists, smartPlaylists,
+                openTab = { savedTab = it }, openImport = { importOpen = true },
+                openPlaylist = onOpenPlaylist, openSmartPlaylist = onOpenSmartPlaylist,
+                addToPlaylist = { pending = it })
+        } else {
+        if (glass) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.IconButton(onClick = { savedTab = 7 }) {
+                Icon(painterResource(R.drawable.glass_back), "Назад в медиатеку")
+            }
+            Text(when (tab) { 0 -> "Треки"; 1 -> "Понравившиеся песни"; 2 -> "Плейлисты"; 5 -> "Офлайн"; 6 -> "Исполнители"; else -> "История" },
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            androidx.compose.material3.IconButton(onClick = { importOpen = true }) { Icon(painterResource(R.drawable.glass_plus), "Добавить в медиатеку") }
+        }
+        if (!glass) Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             shape = MaterialTheme.shapes.extraLarge,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -165,7 +181,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
 
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
-        Row(
+        if (!glass) Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -178,7 +194,7 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
             }
         }
 
-        com.nexus.music.ui.components.LibraryTrackTools(vm)
+        if (!glass) com.nexus.music.ui.components.LibraryTrackTools(vm)
 
         when (tab) {
             7 -> LazyColumn(modifier = Modifier.testTag("library-collections"),
@@ -321,8 +337,15 @@ fun LibraryScreen(vm: AppViewModel, onOpenPlaylist: (Long) -> Unit, onOpenSmartP
                 }
             }
         }
+        }
     }
 
+    if (importOpen) ClassicLibraryImport(onClose = { importOpen = false },
+        onFiles = { importOpen = false; filePicker.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream")) },
+        onFolder = { importOpen = false; folderPicker.launch(null) },
+        onScan = { importOpen = false; vm.refreshLibrary() },
+        onPlaylist = { importOpen = false; creatingPlaylist = true },
+        onSmart = { importOpen = false; newSmart() })
     creatingSmart?.let { playlist ->
         SmartCollectionEditor(vm, playlist, close = { creatingSmart = null }, saved = {
             creatingSmart = null
