@@ -15,7 +15,7 @@ internal data class QueueSnapshot(
 ) {
     init {
         require(ids.isNotEmpty() && ids.all { it > 0 } && index in ids.indices)
-        require(positionMs >= 0 && repeatMode in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ONE)
+        require(positionMs >= 0 && repeatMode in setOf(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_ALL))
     }
 
     fun encode(): String = JSONObject()

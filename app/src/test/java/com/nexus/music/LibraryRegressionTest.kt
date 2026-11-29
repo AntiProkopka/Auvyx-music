@@ -132,6 +132,7 @@ class LibraryRegressionTest {
             old.execSQL("CREATE TABLE soundcloud_history(id INTEGER PRIMARY KEY, trackId INTEGER,title TEXT,artist TEXT,durationMs INTEGER,artworkUrl TEXT,permalinkUrl TEXT,playedAt INTEGER)")
             old.execSQL("CREATE TABLE soundcloud_favorites(trackId INTEGER PRIMARY KEY)")
             old.execSQL("INSERT INTO soundcloud_history VALUES(1,77,'Song','Artist',1500,NULL,'https://soundcloud.com/a/b',9)")
+            old.execSQL("DROP TABLE listening_spans")
             com.nexus.music.data.backup.trackToolTables.forEach { old.execSQL("DROP TABLE $it") }
             old.version=4
         }
@@ -154,6 +155,7 @@ class LibraryRegressionTest {
             old.execSQL("CREATE UNIQUE INDEX index_tracks_uri ON tracks(uri)")
             old.execSQL("INSERT INTO tracks VALUES(19,'content://docs/a','Audio','Name','Album',1000,1,1)")
             old.execSQL("INSERT INTO play_queue VALUES(0,19)")
+            old.execSQL("DROP TABLE listening_spans")
             com.nexus.music.data.backup.trackToolTables.forEach { old.execSQL("DROP TABLE $it") }
             old.version = 1
         }
@@ -162,6 +164,28 @@ class LibraryRegressionTest {
             assertEquals("content://docs/a",current.trackDao().observeFavorites().first().single().sourceId)
             assertEquals(19L,current.queueDao().getAll().single().trackId)
         } finally { current.close() }
+    }
+
+    @Test fun versionTenMigrationKeepsHistoryAndAddsListeningTime() = runBlocking {
+        val db = NexusDatabase.create(context)
+        val id = db.trackDao().insertOrIgnore(track(1))
+        db.historyDao().insert(HistoryEntity(trackId = id, playedAt = 7L))
+        db.queueDao().replace(listOf(QueueEntity(0, id)))
+        db.close()
+        context.openOrCreateDatabase("nexus.db", Context.MODE_PRIVATE, null).use { old ->
+            old.execSQL("DROP TABLE listening_spans")
+            old.version = 10
+        }
+        val upgraded = NexusDatabase.create(context)
+        try {
+            assertEquals(1, upgraded.historyDao().observeIdentityHistory(0).first().size)
+            assertEquals(id, upgraded.queueDao().getAll().single().trackId)
+            assertTrue(upgraded.listeningSpans().observeSince(0).first().isEmpty())
+            val span = ListeningSpan("test", id, 1, 1500)
+            upgraded.listeningSpans().save(span)
+            upgraded.listeningSpans().save(span.copy(listenedMs = 1000))
+            assertEquals(1500L, upgraded.listeningSpans().observeSince(0).first().single().listenedMs)
+        } finally { upgraded.close() }
     }
 
     @Test fun allSavedStylesAndPlaybackSettingsSurviveNewReader() = runBlocking {

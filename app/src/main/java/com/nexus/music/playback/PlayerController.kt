@@ -198,6 +198,8 @@ class PlayerController internal constructor(
                     c.repeatMode = Player.REPEAT_MODE_OFF
                     db.queueDao().replace(emptyList())
                     settings.setPlayback(0, 0)
+                    settings.setShuffle(false)
+                    settings.setRepeatMode(Player.REPEAT_MODE_OFF)
                     rebuildQueue()
                     refreshState()
                 }
