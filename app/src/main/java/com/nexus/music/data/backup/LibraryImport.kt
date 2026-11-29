@@ -78,6 +78,14 @@ internal object LibraryImport {
                 sql.execSQL("INSERT INTO history(trackId,playedAt) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM history WHERE trackId=? AND playedAt=?)",
                     arrayOf(track,time,track,time))
             }
+            if (tables.has("listening_spans")) for (row in tables.rows("listening_spans")) {
+                val id = java.util.UUID.fromString(row.getString("id")).toString()
+                val track = tracks.getValue(row.getLong("trackId"))
+                val day = row.getLong("epochDay")
+                val millis = row.getLong("listenedMs")
+                require(day in -719162L..2932896L && millis in 0L..172800000L)
+                db.listeningSpans().save(ListeningSpan(id, track, day, millis))
+            }
             val queue = tables.rows("play_queue").sortedBy { it.getInt("position") }.mapIndexed { i, row ->
                 QueueEntity(i, tracks.getValue(row.getLong("trackId")))
             }

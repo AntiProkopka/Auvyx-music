@@ -160,6 +160,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<PlayerPanel?>(null) }
     var showTrackMenu by remember { mutableStateOf(false) }
+    var identityTrack by remember { mutableStateOf<com.nexus.music.data.db.TrackEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<com.nexus.music.data.db.TrackEntity?>(null) }
     val offlineTransfers by vm.offlineTransfers.collectAsStateWithLifecycle()
     var showFiniteRepeat by remember { mutableStateOf(false) }
@@ -397,6 +398,10 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                                 showTrackMenu = false
                             })
                         }
+                        DropdownMenuItem(text = { Text("Статистика и достижения") }, onClick = {
+                            identityTrack = selected
+                            showTrackMenu = false
+                        })
                         DropdownMenuItem(text = { Text("Инструменты трека") }, onClick = {
                             vm.trackToolsTarget.value = selected
                             showTrackMenu = false
@@ -502,6 +507,8 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
     }
+
+    identityTrack?.let { selected -> MusicIdentityDialog(vm, track = selected, onClose = { identityTrack = null }) }
 
     if (showFiniteRepeat) {
         val repeat by vm.player.finiteRepeat.collectAsStateWithLifecycle()

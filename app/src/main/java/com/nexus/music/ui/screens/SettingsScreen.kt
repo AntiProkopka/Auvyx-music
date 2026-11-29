@@ -53,12 +53,21 @@ fun SettingsScreen(vm: AppViewModel) {
         if (uri != null) vm.exportLibrary(uri)
     }
     var editingNickname by remember { mutableStateOf(false) }
+    var showIdentity by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp).padding(bottom = LocalBottomBarPadding.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            onClick = { showIdentity = true }) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Music Identity", style = MaterialTheme.typography.titleLarge)
+                Text("Статистика, достижения и итоги", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Appearance(vm)
         if (!isGlass) Card(
             modifier = Modifier.fillMaxWidth(),
@@ -162,6 +171,7 @@ fun SettingsScreen(vm: AppViewModel) {
         }
     }
 
+    if (showIdentity) MusicIdentityDialog(vm, onClose = { showIdentity = false })
     if (editingNickname) {
         NameDialog(
             title = "Никнейм плеера",

@@ -107,6 +107,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val recent: StateFlow<List<TrackEntity>> =
         db.historyDao().observeRecent(50).map { tracks -> tracks.filter { it.hasEnabledSource } }.stateIn(viewModelScope, lazily, emptyList())
     val listenCounts = db.historyDao().observeCounts().map { rows -> rows.associate { it.trackId to it.listens } }.stateIn(viewModelScope, lazily, emptyMap())
+    internal fun identityStatistics(sinceMs: Long, sinceDay: Long, trackId: Long?, artist: ArtistTarget?):
+        Flow<com.nexus.music.data.db.IdentityStats> = combine(
+            knownTracks,
+            db.historyDao().observeIdentityHistory(sinceMs),
+            db.listeningSpans().observeSince(sinceDay),
+            db.soundProfiles().enabledProfiles()
+        ) { tracks, history, spans, profiles ->
+            val ids = tracks.filter { row ->
+                (trackId == null || row.id == trackId) && (artist == null ||
+                    if (artist.cloud) row.source == "soundcloud" && artist.owner != null &&
+                        row.artistId == artist.owner.toString()
+                    else row.source == "local" && row.artist.trim().equals(artist.name.trim(), true))
+            }.mapTo(hashSetOf()) { it.id }
+            com.nexus.music.data.db.identityStats(ids, history, spans, profiles.mapTo(hashSetOf()) { it.trackId })
+        }.flowOn(Dispatchers.Default)
+
     val playlists: StateFlow<List<PlaylistSummary>> =
         db.playlistDao().observePlaylists().stateIn(viewModelScope, lazily, emptyList())
 
@@ -705,7 +721,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // Settings and history
     fun clearHistory() {
         viewModelScope.launch {
-            db.historyDao().clear()
+            nexus.listeningRecorder.clearHistory()
 
             messages.tryEmit("История прослушивания очищена")
         }

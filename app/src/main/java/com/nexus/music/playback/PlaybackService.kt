@@ -56,6 +56,23 @@ class PlaybackService : MediaSessionService() {
         val app = application as NexusApp
         val settings = app.settings
         val profiles = app.soundProfiles
+        fun sampleListening() {
+            val id = player.currentMediaItem?.mediaId?.toLongOrNull()
+                ?.takeIf { player.isPlaying && app.rangePreview.value == null }
+            app.listeningRecorder.sample(id)
+        }
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onEvents(player: androidx.media3.common.Player, events: androidx.media3.common.Player.Events) {
+                sampleListening()
+            }
+        })
+        serviceScope.launch {
+            while (isActive) {
+                delay(1_000L)
+                sampleListening()
+            }
+        }
+        serviceScope.launch { app.rangePreview.collect { sampleListening() } }
         app.finiteRepeat.attach(player)
         serviceScope.launch { settings.crossfade.collect { crossfade?.seconds = it } }
         serviceScope.launch {
@@ -113,6 +130,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        (application as NexusApp).listeningRecorder.sample(null, force = true)
         serviceScope.cancel()
         (application as NexusApp).rangePreview.value = null
         (application as NexusApp).finiteRepeat.detach()

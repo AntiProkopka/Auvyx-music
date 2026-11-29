@@ -23,9 +23,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrackLink::class,
         SmartCollection::class,
         CollectionCondition::class,
-        TrackSoundProfile::class
+        TrackSoundProfile::class,
+        ListeningSpan::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -36,12 +37,21 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun trackTools(): TrackToolsDao
     abstract fun smartCollections(): SmartCollectionDao
     abstract fun soundProfiles(): TrackSoundProfileDao
+    abstract fun listeningSpans(): ListeningSpanDao
     companion object {
         fun create(context: Context): NexusDatabase =
             Room.databaseBuilder(context.applicationContext, NexusDatabase::class.java, "nexus.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
+
+        internal val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE listening_spans (id TEXT NOT NULL PRIMARY KEY, trackId INTEGER NOT NULL, epochDay INTEGER NOT NULL, listenedMs INTEGER NOT NULL, FOREIGN KEY(trackId) REFERENCES tracks(id) ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX index_listening_spans_trackId ON listening_spans(trackId)")
+                db.execSQL("CREATE INDEX index_listening_spans_epochDay ON listening_spans(epochDay)")
+            }
+        }
 
         internal val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {

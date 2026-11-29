@@ -110,6 +110,9 @@ data class TrackListens(val trackId: Long, val listens: Long)
 
 @Dao
 interface HistoryDao {
+    @Query("SELECT * FROM history WHERE playedAt >= :since")
+    fun observeIdentityHistory(since: Long): Flow<List<HistoryEntity>>
+
     @Query("SELECT trackId, COUNT(*) AS listens FROM history GROUP BY trackId")
     fun observeCounts(): Flow<List<TrackListens>>
 

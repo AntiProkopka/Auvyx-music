@@ -38,6 +38,7 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
     }
     val followed by vm.followed.collectAsStateWithLifecycle()
     val counts by vm.listenCounts.collectAsStateWithLifecycle()
+    var showIdentity by remember(target) { mutableStateOf(false) }
     var profile by remember(target) { mutableStateOf<SoundCloudRepository.Artist?>(null) }
     var cloud by remember(target) { mutableStateOf(emptyList<SoundCloudTrack>()) }
     var releases by remember(target) { mutableStateOf(emptyList<SoundCloudRepository.Release>()) }
@@ -109,6 +110,8 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
             CoverItem(it.title.lowercase(), it.title, null, track.artworkUri) { vm.openAlbum(track) }
         } }.distinctBy { it.key }
 
+    if (showIdentity) MusicIdentityDialog(vm, artist = target.copy(owner = artist.owner),
+        onClose = { showIdentity = false })
     LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomBarPadding.current + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = { vm.artistTarget.value = null }) { Text("← Назад") } }
@@ -116,6 +119,9 @@ internal fun GlassArtist(vm: AppViewModel, target: AppViewModel.ArtistTarget, on
             ArtistAvatar(avatar, artist.name, Modifier.size(216.dp).align(Alignment.CenterHorizontally))
             Text(artist.name, style = MaterialTheme.typography.headlineLarge)
             profile?.description?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 6) }
+            FilledTonalButton(onClick = { showIdentity = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text("Статистика и достижения")
+            }
             val subscribed = followed.any { it.key == artist.key }
             val pause = active && playing.showPause
             Row(

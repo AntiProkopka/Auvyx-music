@@ -13,7 +13,7 @@ internal object LibraryExport {
     suspend fun write(resolver: ContentResolver, uri: Uri, database: NexusDatabase, settings: SettingsStore) {
         val tables = database.withTransaction {
             JSONObject().apply {
-                for (table in listOf("tracks", "playlists", "playlist_tracks", "history", "play_queue") + trackToolTables) {
+                for (table in listOf("tracks", "playlists", "playlist_tracks", "history", "play_queue", "listening_spans") + trackToolTables) {
                     val rows = JSONArray()
                     database.query("SELECT * FROM $table", emptyArray<Any>()).use { cursor ->
                         while (cursor.moveToNext()) {

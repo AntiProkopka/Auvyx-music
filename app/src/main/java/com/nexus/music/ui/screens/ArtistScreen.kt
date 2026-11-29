@@ -41,6 +41,7 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
     val songs = remember(local, target) {
         local.filter { it.artist.trim().equals(target.name.trim(), ignoreCase = true) }
     }
+    var showIdentity by remember(target) { mutableStateOf(false) }
     var profile by remember(target) { mutableStateOf<SoundCloudRepository.Artist?>(null) }
     var rows by remember(target) { mutableStateOf(emptyList<SoundCloudTrack>()) }
     var cursor by remember(target) { mutableStateOf<String?>(null) }
@@ -67,6 +68,8 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
         }
     }
 
+    if (showIdentity) MusicIdentityDialog(vm, artist = target.copy(owner = profile?.id ?: target.owner),
+        onClose = { showIdentity = false })
     val shape = MaterialTheme.shapes.medium
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -130,6 +133,11 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
                     Spacer(Modifier.width(6.dp))
                     Text(if (showPause) "Пауза" else "Слушать")
                 }
+            }
+        }
+        item {
+            FilledTonalButton(onClick = { showIdentity = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Статистика и достижения")
             }
         }
         item {
