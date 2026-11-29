@@ -36,6 +36,26 @@ class TrackToolsTest {
         } finally { db.close() }
     }
 
+    @Test fun soundVersionsAreGroupedAndRemovingLinkKeepsAudio() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), NexusDatabase::class.java).build()
+        try {
+            fun item(n: Int) = TrackEntity(uri = "content://test/version/$n", title = "Song $n",
+                artist = "Artist", album = "", addedAt = 1, durationMs = 4000)
+            val a = db.trackDao().insertOrIgnore(item(1))
+            val b = db.trackDao().insertOrIgnore(item(2))
+            val versions = db.soundVersions()
+            val linked = SoundVersion("link", a, b, "Remix")
+            val lab = SoundVersion("lab", a, a, "Slowed", .8f, .8f)
+            versions.save(linked)
+            versions.save(lab)
+            assertEquals(a, versionRoot(versions.all().first(), b))
+            assertEquals(setOf(linked, lab), versionGroup(versions.all().first(), b).toSet())
+            versions.delete(linked)
+            assertEquals(2, db.trackDao().getAll().size)
+            assertEquals(listOf(lab), versions.all().first())
+        } finally { db.close() }
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),

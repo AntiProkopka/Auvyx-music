@@ -47,6 +47,7 @@ internal class SoundProfileResolver(scope: CoroutineScope, settings: SettingsSto
     private var trackId: Long? = null
     private var profiles = emptyMap<Long, SoundOverrides>()
     private var temporary = SoundOverrides()
+    private var variant: Pair<Long, SoundOverrides>? = null
     private val _effective = MutableStateFlow(base)
     val effective = _effective.asStateFlow()
     private val _active = MutableStateFlow<Long?>(null)
@@ -75,19 +76,27 @@ internal class SoundProfileResolver(scope: CoroutineScope, settings: SettingsSto
         resolve()
     }
 
-    fun select(id: Long?) {
-        if (trackId == id) return
-        trackId = id
+    fun selectVariant(id: Long?, overrides: SoundOverrides?) {
+        variant = if (id != null && overrides != null) id to overrides else null
         temporary = SoundOverrides()
         resolve()
     }
 
-    fun hasProfile(id: Long?) = id in profiles
+    fun select(id: Long?) {
+        if (trackId == id) return
+        trackId = id
+        if (variant?.first != id) variant = null
+        temporary = SoundOverrides()
+        resolve()
+    }
+
+    fun hasProfile(id: Long?) = id in profiles || variant?.first == id && id != null
 
     private fun resolve() {
         val profile = profiles[trackId]
-        _active.value = trackId.takeIf { profile != null }
-        if (profile == null) temporary = SoundOverrides()
-        _effective.value = base.apply(profile).apply(temporary)
+        val version = variant?.takeIf { it.first == trackId }?.second
+        _active.value = trackId.takeIf { profile != null || version != null }
+        if (profile == null && version == null) temporary = SoundOverrides()
+        _effective.value = base.apply(profile).apply(version).apply(temporary)
     }
 }

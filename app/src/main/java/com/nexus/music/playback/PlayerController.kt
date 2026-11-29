@@ -263,6 +263,7 @@ class PlayerController internal constructor(
         val available = tracks.filter { it.hasEnabledSource }
         if (available.isEmpty()) return
         withController { c ->
+            soundProfiles.selectVariant(null, null)
             val index = if (shuffle) available.indices.random() else available.indexOf(selected).coerceAtLeast(0)
             lastLoggedId = null
             c.shuffleModeEnabled = shuffle
@@ -276,9 +277,17 @@ class PlayerController internal constructor(
         }
     }
 
-    fun playTrack(track: TrackEntity) {
+    fun playTrack(track: TrackEntity) = playTrackVariant(track, null)
+
+    internal fun playSoundVersion(track: TrackEntity, speed: Float, pitch: Float) {
+        require(speed in .5f..2f && pitch in .5f..2f)
+        playTrackVariant(track, SoundOverrides(speed = speed, pitch = pitch))
+    }
+
+    private fun playTrackVariant(track: TrackEntity, overrides: SoundOverrides?) {
         if (!track.hasEnabledSource) return
         withController { controller ->
+            soundProfiles.selectVariant(track.id, overrides)
             val id = track.id.toString()
             val current = controller.currentMediaItemIndex
             if (controller.currentMediaItem?.mediaId != id) {
@@ -287,7 +296,7 @@ class PlayerController internal constructor(
                     controller.addMediaItem(it, toMediaItem(track))
                 }
                 controller.seekToDefaultPosition(index)
-            } else if (controller.playbackState == Player.STATE_ENDED) {
+            } else if (overrides != null || controller.playbackState == Player.STATE_ENDED) {
                 controller.seekToDefaultPosition()
             }
             if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
@@ -298,6 +307,7 @@ class PlayerController internal constructor(
     // Transport controls
     fun playQueueIndex(index: Int) = withController { c ->
         if (index in 0 until c.mediaItemCount) {
+            soundProfiles.selectVariant(null, null)
             lastLoggedId = null
             repeatSession.cancel()
             c.seekToDefaultPosition(index)

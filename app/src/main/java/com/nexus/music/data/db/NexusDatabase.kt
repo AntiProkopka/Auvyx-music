@@ -24,9 +24,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SmartCollection::class,
         CollectionCondition::class,
         TrackSoundProfile::class,
-        ListeningSpan::class
+        ListeningSpan::class,
+        SoundVersion::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -38,12 +39,21 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun smartCollections(): SmartCollectionDao
     abstract fun soundProfiles(): TrackSoundProfileDao
     abstract fun listeningSpans(): ListeningSpanDao
+    abstract fun soundVersions(): SoundVersionDao
     companion object {
         fun create(context: Context): NexusDatabase =
             Room.databaseBuilder(context.applicationContext, NexusDatabase::class.java, "nexus.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build()
+
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE sound_versions (id TEXT NOT NULL PRIMARY KEY, rootId INTEGER NOT NULL, trackId INTEGER NOT NULL, label TEXT NOT NULL, speed REAL, pitch REAL, FOREIGN KEY(rootId) REFERENCES tracks(id) ON DELETE CASCADE, FOREIGN KEY(trackId) REFERENCES tracks(id) ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX index_sound_versions_rootId ON sound_versions(rootId)")
+                db.execSQL("CREATE INDEX index_sound_versions_trackId ON sound_versions(trackId)")
+            }
+        }
 
         internal val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {

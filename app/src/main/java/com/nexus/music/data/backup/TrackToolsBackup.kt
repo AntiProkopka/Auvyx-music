@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal val trackToolTables = listOf("track_gain", "skip_ranges", "skip_disabled", "track_moments", "track_tags", "tags", "track_links",
-    "collection_conditions", "smart_collections", "track_sound_profiles")
+    "collection_conditions", "smart_collections", "track_sound_profiles", "sound_versions")
 
 internal suspend fun restoreTrackTools(tables: JSONObject, ids: Map<Long, Long>, db: NexusDatabase) {
     val tools = db.trackTools()
@@ -57,6 +57,12 @@ internal suspend fun restoreTrackTools(tables: JSONObject, ids: Map<Long, Long>,
         val moment = TrackMoment(id, track, start, end, name, row.optLong("createdAt").coerceAtLeast(0L))
         if (row.optInt("restrictPlayback", 0) == 1 && end != null) tools.restrictToMoment(moment)
         else tools.putMoment(moment)
+    }
+    for (row in rows("sound_versions")) {
+        val version = SoundVersion(UUID.fromString(row.getString("id")).toString(), row.track("rootId"), row.track(),
+            row.shortText("label"), if (row.isNull("speed")) null else row.getDouble("speed").toFloat(),
+            if (row.isNull("pitch")) null else row.getDouble("pitch").toFloat())
+        db.soundVersions().save(version)
     }
     val tags = mutableMapOf<String, String>()
     for (row in rows("tags")) {

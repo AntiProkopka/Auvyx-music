@@ -53,6 +53,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val player = nexus.playerController
     internal val trackTools = db.trackTools()
     internal val smartCollections = db.smartCollections()
+    internal val soundVersions = db.soundVersions()
 
     internal fun keepCollectionCover(uri: Uri): String? = runCatching {
         require(uri.scheme == "content")
