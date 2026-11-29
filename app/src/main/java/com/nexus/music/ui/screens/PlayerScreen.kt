@@ -158,6 +158,8 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     val sound by vm.soundSettings.collectAsStateWithLifecycle()
     val nickname by vm.nickname.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
+    val temporaryQueue by vm.player.temporaryQueue.collectAsStateWithLifecycle()
+    val queueMemoryBusy by vm.player.queueMemoryBusy.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf<PlayerPanel?>(null) }
     var showTrackMenu by remember { mutableStateOf(false) }
     var identityTrack by remember { mutableStateOf<com.nexus.music.data.db.TrackEntity?>(null) }
@@ -217,7 +219,21 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
 
         if (showQueue) {
-            if (s.queue.isEmpty()) EmptyHint("Очередь пуста.")
+            androidx.compose.material3.FilledTonalButton(
+                enabled = !queueMemoryBusy && (temporaryQueue != null || s.queue.isNotEmpty()),
+                onClick = {
+                    if (temporaryQueue != null) vm.player.restorePreviousQueue()
+                    else vm.player.beginTemporaryQueue()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (temporaryQueue != null) "Вернуться к прежней очереди" else "Начать временную очередь")
+            }
+            if (temporaryQueue != null) Text("Временная очередь активна",
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 8.dp))
+            if (s.queue.isEmpty()) EmptyHint(if (temporaryQueue != null)
+                "Добавь треки во временную очередь или вернись к прежней." else "Очередь пуста.")
             else LazyColumn(modifier = Modifier.weight(1f)) {
                 itemsIndexed(s.queue) { index, item ->
                     val isCurrent = index == s.currentIndex

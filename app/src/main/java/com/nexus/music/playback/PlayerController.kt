@@ -20,6 +20,12 @@ import com.nexus.music.data.db.TrackEntity
 import com.nexus.music.data.settings.SettingsStore
 import com.nexus.music.data.soundcloud.SoundCloudTrack
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -78,6 +84,10 @@ class PlayerController internal constructor(
     private var queue: List<QueueItem> = emptyList()
     private var saveParametersJob: Job? = null
     internal val finiteRepeat = repeatSession.state
+    internal val temporaryQueue = settings.temporaryQueue.stateIn(scope, SharingStarted.Eagerly, null)
+    private val _queueMemoryBusy = MutableStateFlow(false)
+    internal val queueMemoryBusy = _queueMemoryBusy.asStateFlow()
+    private val queueStorage = Mutex()
     private val pendingActions = mutableListOf<(MediaController) -> Unit>()
 
     private val listener = object : Player.Listener {
@@ -99,6 +109,13 @@ class PlayerController internal constructor(
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 if (player.isPlaying) logHistory()
                 savePlaybackPosition()
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED && (controller?.mediaItemCount ?: 0) > 0 &&
+                temporaryQueue.value != null && !_queueMemoryBusy.value) {
+                restorePreviousQueue()
             }
         }
 
@@ -146,10 +163,95 @@ class PlayerController internal constructor(
     }
 
     private fun withController(action: (MediaController) -> Unit) {
+        if (_queueMemoryBusy.value) return
         val current = controller
         if (current != null && !connecting) action(current) else {
             pendingActions += action
             connect()
+        }
+    }
+
+    /** Snapshot the normal queue before allowing a new temporary one to replace it. */
+    internal fun beginTemporaryQueue() = withController { c ->
+        if (c.mediaItemCount == 0) return@withController
+        val ids = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }
+        if (ids.size != c.mediaItemCount || c.currentMediaItemIndex !in ids.indices) return@withController
+        val snapshot = QueueSnapshot(ids, c.currentMediaItemIndex, c.currentPosition.coerceAtLeast(0L),
+            c.shuffleModeEnabled, finiteRepeat.value?.restoreMode ?: c.repeatMode,
+            c.playWhenReady && c.playbackState != Player.STATE_ENDED)
+        _queueMemoryBusy.value = true
+        // Pause immediately so the captured position does not move while the snapshot is written.
+        c.pause()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                queueStorage.withLock {
+                    if (!settings.beginTemporaryQueue(snapshot)) {
+                        if (snapshot.wasPlaying) c.play()
+                        return@withLock
+                    }
+                    repeatSession.cancel()
+                    activeMoment.value = null
+                    rangePreview.value = null
+                    c.stop()
+                    c.clearMediaItems()
+                    c.shuffleModeEnabled = false
+                    c.repeatMode = Player.REPEAT_MODE_OFF
+                    db.queueDao().replace(emptyList())
+                    settings.setPlayback(0, 0)
+                    rebuildQueue()
+                    refreshState()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                Log.w(TAG, "Could not start temporary queue", failure)
+                _errors.tryEmit("Не удалось создать временную очередь")
+                if (snapshot.wasPlaying && c.mediaItemCount > 0) c.play()
+            } finally {
+                _queueMemoryBusy.value = false
+            }
+        }
+    }
+
+    internal fun restorePreviousQueue() = withController { c ->
+        _queueMemoryBusy.value = true
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                queueStorage.withLock {
+                    val snapshot = settings.temporaryQueue.first() ?: return@withLock
+                    val tracks = snapshot.ids.distinct().chunked(500)
+                        .flatMap { db.trackDao().getByIds(it) }.filter { it.hasEnabledSource }.associateBy { it.id }
+                    val restored = snapshot.available(tracks.keys)
+                    if (restored == null) {
+                        _errors.tryEmit("Прежние треки больше недоступны; временная очередь сохранена")
+                        return@withLock
+                    }
+                    val items = restored.ids.map { tracks.getValue(it) }
+                    val duration = items[restored.index].durationMs
+                    val pos = if (duration > 0L) restored.positionMs.coerceAtMost(duration - 1L) else restored.positionMs
+                    c.pause()
+                    repeatSession.cancel()
+                    activeMoment.value = null
+                    rangePreview.value = null
+                    lastLoggedId = null
+                    c.shuffleModeEnabled = snapshot.shuffle
+                    c.repeatMode = snapshot.repeatMode
+                    c.setMediaItems(items.map(::toMediaItem), restored.index, pos)
+                    c.prepare()
+                    db.queueDao().replace(restored.ids.mapIndexed { index, id -> QueueEntity(index, id) })
+                    settings.finishTemporaryQueue(restored.index, pos, snapshot.shuffle, snapshot.repeatMode)
+                    if (snapshot.wasPlaying) c.play()
+                    rebuildQueue()
+                    refreshState()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                Log.w(TAG, "Could not restore previous queue", failure)
+                _errors.tryEmit("Не удалось восстановить очередь; её сохранённая копия остаётся доступной")
+            } finally {
+                _queueMemoryBusy.value = false
+            }
         }
     }
 
@@ -418,12 +520,17 @@ class PlayerController internal constructor(
     }
 
     private fun persistQueue() {
+        if (_queueMemoryBusy.value) return
         if (queue.any { it.mediaId.toLongOrNull() == null }) return
         val rows = queue.mapNotNull { it.mediaId.toLongOrNull() }
             .mapIndexed { index, id -> QueueEntity(position = index, trackId = id) }
         scope.launch {
-            runCatching { db.queueDao().replace(rows) }
-                .onFailure { Log.w(TAG, "Не удалось сохранить очередь", it) }
+            queueStorage.withLock {
+                if (!_queueMemoryBusy.value) {
+                    runCatching { db.queueDao().replace(rows) }
+                        .onFailure { Log.w(TAG, "Не удалось сохранить очередь", it) }
+                }
+            }
         }
     }
 
@@ -469,6 +576,7 @@ class PlayerController internal constructor(
     }
 
     private fun savePlaybackPosition() {
+        if (_queueMemoryBusy.value) return
         val c = controller ?: return
         if (c.currentMediaItemIndex < 0) return
         if (c.currentMediaItem?.mediaId?.startsWith("soundcloud:") == true) return

@@ -115,6 +115,34 @@ class SettingsStore(private val context: Context) {
     val folders: Flow<Set<String>> = store.data.map { it[Keys.FOLDERS] ?: emptySet() }
     val queueIndex: Flow<Int> = store.data.map { it[Keys.QUEUE_INDEX] ?: 0 }
     val queuePosition: Flow<Long> = store.data.map { it[Keys.QUEUE_POSITION] ?: 0L }
+    private val temporaryQueueKey = stringPreferencesKey("temporary_queue_snapshot")
+    internal val temporaryQueue = store.data.map { com.nexus.music.playback.QueueSnapshot.decode(it[temporaryQueueKey]) }
+
+    internal suspend fun beginTemporaryQueue(snapshot: com.nexus.music.playback.QueueSnapshot): Boolean {
+        var saved = false
+        store.edit { prefs ->
+            if (prefs[temporaryQueueKey] == null) {
+                prefs[temporaryQueueKey] = snapshot.encode()
+                prefs[Keys.QUEUE_INDEX] = 0
+                prefs[Keys.QUEUE_POSITION] = 0L
+                prefs[Keys.REPEAT] = 0
+                prefs[Keys.SHUFFLE] = false
+                saved = true
+            }
+        }
+        return saved
+    }
+
+    internal suspend fun finishTemporaryQueue(index: Int, position: Long, shuffle: Boolean, repeat: Int) {
+        store.edit {
+            it[Keys.QUEUE_INDEX] = index
+            it[Keys.QUEUE_POSITION] = position
+            it[Keys.SHUFFLE] = shuffle
+            it[Keys.REPEAT] = repeat
+            it.remove(temporaryQueueKey)
+        }
+    }
+
     val shuffle: Flow<Boolean> = store.data.map { it[Keys.SHUFFLE] ?: false }
     private val finiteRepeatKey = stringPreferencesKey("finite_repeat")
     internal val finiteRepeat = store.data.map { it[finiteRepeatKey].orEmpty() }
@@ -199,7 +227,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun backupSettings(): JSONObject = JSONObject().apply {
         for ((key, value) in store.data.first().asMap()) {
-            if (key == finiteRepeatKey) continue
+            if (key == finiteRepeatKey || key == temporaryQueueKey) continue
             put(key.name, if (value is Set<*>) JSONArray(value) else value)
         }
     }
