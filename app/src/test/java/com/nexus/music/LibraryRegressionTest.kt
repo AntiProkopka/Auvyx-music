@@ -174,7 +174,9 @@ class LibraryRegressionTest {
         db.close()
         context.openOrCreateDatabase("nexus.db", Context.MODE_PRIVATE, null).use { old ->
             old.execSQL("DROP TABLE listening_spans")
-            old.execSQL("ALTER TABLE track_moments DROP COLUMN restrictPlayback")
+            old.execSQL("DROP TABLE track_moments")
+            old.execSQL("CREATE TABLE track_moments (id TEXT NOT NULL PRIMARY KEY, trackId INTEGER NOT NULL, startMs INTEGER NOT NULL, endMs INTEGER, name TEXT NOT NULL, createdAt INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(trackId) REFERENCES tracks(id) ON DELETE CASCADE)")
+            old.execSQL("CREATE INDEX index_track_moments_trackId ON track_moments(trackId)")
             old.version = 10
         }
         val upgraded = NexusDatabase.create(context)
