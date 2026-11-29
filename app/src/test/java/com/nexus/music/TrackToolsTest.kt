@@ -96,6 +96,16 @@ class TrackToolsTest {
         } finally { db.close() }
     }
 
+    @Test fun artistLinksConnectAndDisconnectWithoutGuessingNames() {
+        val a = localArtistKey("Artist")!!
+        val b = cloudArtistKey(12)!!
+        val c = cloudArtistKey(13)!!
+        val links = listOf(artistLink(a,b), artistLink(b,c))
+        assertEquals(setOf(a,b,c), linkedArtists(a, links))
+        assertEquals(setOf(a,b), linkedArtists(a, links.take(1)))
+        assertEquals(setOf(c), linkedArtists(c, links.take(1)))
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),

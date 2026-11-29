@@ -42,6 +42,7 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
         local.filter { it.artist.trim().equals(target.name.trim(), ignoreCase = true) }
     }
     var showIdentity by remember(target) { mutableStateOf(false) }
+    var showLinks by remember(target) { mutableStateOf(false) }
     var profile by remember(target) { mutableStateOf<SoundCloudRepository.Artist?>(null) }
     var rows by remember(target) { mutableStateOf(emptyList<SoundCloudTrack>()) }
     var cursor by remember(target) { mutableStateOf<String?>(null) }
@@ -70,6 +71,7 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
 
     if (showIdentity) MusicIdentityDialog(vm, artist = target.copy(owner = profile?.id ?: target.owner),
         onClose = { showIdentity = false })
+    if (showLinks) com.nexus.music.ui.components.ArtistLinksDialog(vm, target.copy(owner = profile?.id ?: target.owner)) { showLinks = false }
     val shape = MaterialTheme.shapes.medium
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -139,6 +141,7 @@ fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlay
             FilledTonalButton(onClick = { showIdentity = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Статистика и достижения")
             }
+            TextButton(onClick = { showLinks = true }) { Text("Artist Links") }
         }
         item {
             Text("Треки", style = MaterialTheme.typography.titleLarge,

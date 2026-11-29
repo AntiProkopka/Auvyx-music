@@ -178,6 +178,8 @@ class LibraryRegressionTest {
             old.execSQL("CREATE TABLE track_moments (id TEXT NOT NULL PRIMARY KEY, trackId INTEGER NOT NULL, startMs INTEGER NOT NULL, endMs INTEGER, name TEXT NOT NULL, createdAt INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(trackId) REFERENCES tracks(id) ON DELETE CASCADE)")
             old.execSQL("CREATE INDEX index_track_moments_trackId ON track_moments(trackId)")
             old.execSQL("DROP TABLE sound_versions")
+            old.execSQL("DROP TABLE sound_schedules")
+            old.execSQL("DROP TABLE artist_links")
             old.version = 10
         }
         val upgraded = NexusDatabase.create(context)

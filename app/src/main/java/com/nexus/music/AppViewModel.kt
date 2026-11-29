@@ -20,6 +20,12 @@ import com.nexus.music.data.db.PlaylistSummary
 import com.nexus.music.data.db.PlaylistTrackEntity
 import com.nexus.music.data.db.hasEnabledSource
 import com.nexus.music.data.db.displayMetadata
+import com.nexus.music.data.db.artistKey
+import com.nexus.music.data.db.localArtistKey
+import com.nexus.music.data.db.cloudArtistKey
+import com.nexus.music.data.db.linkedArtists
+import com.nexus.music.playback.encodeSound
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.nexus.music.data.db.TrackEntity
 import com.nexus.music.data.soundcloud.SoundCloudRepository
@@ -55,6 +61,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     internal val trackTools = db.trackTools()
     internal val smartCollections = db.smartCollections()
     internal val soundVersions = db.soundVersions()
+    internal val soundSchedules = db.soundSchedules()
+    internal val artistLinks = db.artistLinks()
+    internal val originalArtists = db.trackDao().observeAll().map { rows ->
+        rows.filter { it.source in setOf("local", "soundcloud") }.distinctBy { it.artistKey() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    internal fun saveSchedule(name: String, playlistId: Long, shuffle: Boolean, repeatMode: Int) = saveTrackTools {
+        val row = com.nexus.music.data.db.SoundSchedule(java.util.UUID.randomUUID().toString(), name.trim(),
+            playlistId, soundSettings.value.encodeSound().toString(), shuffle, repeatMode)
+        row.validate()
+        soundSchedules.put(row)
+    }
+
+    internal fun startSchedule(row: com.nexus.music.data.db.SoundSchedule) = saveTrackTools {
+        row.validate()
+        val tracks = playlistTracks(row.playlistId).first()
+        require(tracks.isNotEmpty()) { "В сценарии нет доступных композиций" }
+        nexus.soundProfiles.selectScene(com.nexus.music.playback.decodeSound(org.json.JSONObject(row.sound)))
+        player.playTracks(tracks, 0, row.shuffle, repeatMode = row.repeatMode)
+    }
+
     internal fun saveFavoriteMoment(track: TrackEntity, moment: com.nexus.music.data.db.TrackMoment) = saveTrackTools {
         val raw = db.trackDao().getByIds(listOf(track.id)).single()
         db.trackDao().saveFavoriteMoment(raw, moment)
@@ -121,16 +148,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val listenCounts = db.historyDao().observeCounts().map { rows -> rows.associate { it.trackId to it.listens } }.stateIn(viewModelScope, lazily, emptyMap())
     internal fun identityStatistics(sinceMs: Long, sinceDay: Long, trackId: Long?, artist: ArtistTarget?):
         Flow<com.nexus.music.data.db.IdentityStats> = combine(
-            knownTracks,
+            db.trackDao().observeAll(),
             db.historyDao().observeIdentityHistory(sinceMs),
             db.listeningSpans().observeSince(sinceDay),
-            db.soundProfiles().enabledProfiles()
-        ) { tracks, history, spans, profiles ->
+            db.soundProfiles().enabledProfiles(),
+            artistLinks.all()
+        ) { tracks, history, spans, profiles, links ->
+            val key = artist?.let { if (it.cloud) cloudArtistKey(it.owner) else localArtistKey(it.name) }
+            val group = linkedArtists(key, links)
             val ids = tracks.filter { row ->
-                (trackId == null || row.id == trackId) && (artist == null ||
-                    if (artist.cloud) row.source == "soundcloud" && artist.owner != null &&
-                        row.artistId == artist.owner.toString()
-                    else row.source == "local" && row.artist.trim().equals(artist.name.trim(), true))
+                row.hasEnabledSource && (trackId == null || row.id == trackId) &&
+                    (artist == null || row.artistKey() in group)
             }.mapTo(hashSetOf()) { it.id }
             com.nexus.music.data.db.identityStats(ids, history, spans, profiles.mapTo(hashSetOf()) { it.trackId })
         }.flowOn(Dispatchers.Default)

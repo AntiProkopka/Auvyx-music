@@ -262,7 +262,7 @@ class PlayerController internal constructor(
     }
 
     // Local playback
-    fun playTracks(tracks: List<TrackEntity>, startIndex: Int, shuffle: Boolean = false) {
+    fun playTracks(tracks: List<TrackEntity>, startIndex: Int, shuffle: Boolean = false, repeatMode: Int? = null) {
         val selected = tracks.getOrNull(startIndex.coerceIn(0, tracks.lastIndex.coerceAtLeast(0))) ?: return
         val available = tracks.filter { it.hasEnabledSource }
         if (available.isEmpty()) return
@@ -271,11 +271,13 @@ class PlayerController internal constructor(
             val index = if (shuffle) available.indices.random() else available.indexOf(selected).coerceAtLeast(0)
             lastLoggedId = null
             c.shuffleModeEnabled = shuffle
+            if (repeatMode != null) c.repeatMode = repeatMode
             c.setMediaItems(available.map(::toMediaItem), index, 0L)
             c.prepare()
             c.play()
             scope.launch {
                 settings.setShuffle(shuffle)
+                if (repeatMode != null) settings.setRepeatMode(repeatMode)
                 settings.setPlayback(index, 0L)
             }
         }

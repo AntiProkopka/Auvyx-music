@@ -117,7 +117,7 @@ internal object LibraryImport {
             }
             val restoreQueue = queue.isNotEmpty() && db.queueDao().getAll().isEmpty()
             if (restoreQueue) db.queueDao().replace(queue)
-            restoreTrackTools(tables, tracks, db)
+            restoreTrackTools(tables, tracks, db, playlists)
             settings.restoreSettings(prefs, tracks, if (restoreQueue) queue.size else 0)
         }
     }

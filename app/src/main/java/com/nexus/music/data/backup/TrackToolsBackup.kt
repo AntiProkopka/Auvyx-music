@@ -7,9 +7,9 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal val trackToolTables = listOf("track_gain", "skip_ranges", "skip_disabled", "track_moments", "track_tags", "tags", "track_links",
-    "collection_conditions", "smart_collections", "track_sound_profiles", "sound_versions")
+    "collection_conditions", "smart_collections", "track_sound_profiles", "sound_versions", "sound_schedules", "artist_links")
 
-internal suspend fun restoreTrackTools(tables: JSONObject, ids: Map<Long, Long>, db: NexusDatabase) {
+internal suspend fun restoreTrackTools(tables: JSONObject, ids: Map<Long, Long>, db: NexusDatabase, playlists: Map<Long, Long> = emptyMap()) {
     val tools = db.trackTools()
     fun rows(name: String): List<JSONObject> {
         if (!tables.has(name)) return emptyList()
@@ -63,6 +63,16 @@ internal suspend fun restoreTrackTools(tables: JSONObject, ids: Map<Long, Long>,
             row.shortText("label"), if (row.isNull("speed")) null else row.getDouble("speed").toFloat(),
             if (row.isNull("pitch")) null else row.getDouble("pitch").toFloat())
         db.soundVersions().save(version)
+    }
+    for (row in rows("sound_schedules")) {
+        val schedule = SoundSchedule(UUID.fromString(row.getString("id")).toString(), row.shortText("name"),
+            playlists.getValue(row.getLong("playlistId")), row.getString("sound"),
+            row.getInt("shuffle") == 1, row.getInt("repeatMode"))
+        schedule.validate()
+        db.soundSchedules().put(schedule)
+    }
+    for (row in rows("artist_links")) {
+        db.artistLinks().put(artistLink(row.shortText("firstKey", 512), row.shortText("secondKey", 512)))
     }
     val tags = mutableMapOf<String, String>()
     for (row in rows("tags")) {

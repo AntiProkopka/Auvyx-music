@@ -332,11 +332,14 @@ internal fun ToolList(title: String, close: () -> Unit, state: LazyListState = r
 @Composable
 internal fun LibraryTrackTools(vm: AppViewModel) {
     var section by remember { mutableStateOf<Tool?>(null) }
+    var schedule by remember { mutableStateOf(false) }
+    if (schedule) SoundScheduleDialog(vm) { schedule = false }
     val close = { section = null }
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = { section = Tool.Tags }) { Text("Теги") }
         TextButton(onClick = { section = Tool.Moments }) { Text("Моменты") }
         TextButton(onClick = { section = Tool.Rediscover }) { Text(Tool.Rediscover.label) }
+        TextButton(onClick = { schedule = true }) { Text("Sound Schedule") }
     }
     if (section == null) return
     if (section == Tool.Rediscover) {
