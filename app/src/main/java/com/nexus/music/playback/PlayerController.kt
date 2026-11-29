@@ -17,6 +17,7 @@ import com.nexus.music.data.db.NexusDatabase
 import com.nexus.music.data.db.QueueEntity
 import com.nexus.music.data.db.hasEnabledSource
 import com.nexus.music.data.db.TrackEntity
+import com.nexus.music.data.db.displayMetadata
 import com.nexus.music.data.settings.SettingsStore
 import com.nexus.music.data.soundcloud.SoundCloudTrack
 import kotlinx.coroutines.CoroutineScope
@@ -470,12 +471,13 @@ class PlayerController internal constructor(
 
     // Internal helpers
     private fun toMediaItem(track: TrackEntity): MediaItem {
+        val display = track.displayMetadata()
         val metadata = MediaMetadata.Builder()
-            .setTitle(track.title)
-            .setArtist(track.artist)
-            .setAlbumTitle(track.album)
+            .setTitle(display.title)
+            .setArtist(display.artist)
+            .setAlbumTitle(display.album)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-        track.artworkUri?.let { metadata.setArtworkUri(Uri.parse(it)) }
+        display.artworkUri?.let { metadata.setArtworkUri(Uri.parse(it)) }
 
         val mediaUri = if (track.source in setOf("spotify", "youtube")) {
             val scheme = if (track.source == "spotify") "auvyx-spotify" else "auvyx-yt"

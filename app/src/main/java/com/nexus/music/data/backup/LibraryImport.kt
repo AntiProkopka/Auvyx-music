@@ -52,6 +52,17 @@ internal object LibraryImport {
                 val id = prior?.id ?: dao.insertOrIgnore(item)
                 require(id > 0)
                 if (item.isFavorite) dao.setFavorite(id, true)
+                if (row.has("personalTitle")) {
+                    fun personal(key: String) = row.text(key)?.also { require(it.length <= 240) }
+                    val art = row.text("personalArtworkUri")?.takeIf {
+                        it.length <= 4096 && (it.startsWith("https://") || it.startsWith("content://"))
+                    }
+                    val title = personal("personalTitle")
+                    val artist = personal("personalArtist")
+                    val album = personal("personalAlbum")
+                    if (title != null || artist != null || album != null || art != null)
+                        dao.setPersonalMetadata(id, title, artist, album, art)
+                }
                 existing[path] = item.copy(id = id)
                 tracks[old] = id
             }

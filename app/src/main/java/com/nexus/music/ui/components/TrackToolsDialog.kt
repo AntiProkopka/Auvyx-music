@@ -2,6 +2,7 @@ package com.nexus.music.ui.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +28,7 @@ import java.util.UUID
 private enum class Tool(val label: String) {
     Gain("Индивидуальная громкость"), Fragments("Музыкальные фрагменты"), Moments("Моменты"),
     Tags("Музыкальные теги"), Links("Связанные композиции"), Rediscover("Когда-то на повторе"),
-    SoundProfile("Звуковой профиль трека"), Versions("Sound Versions")
+    SoundProfile("Звуковой профиль трека"), Versions("Sound Versions"), Metadata("Personal Metadata")
 }
 
 @Composable
@@ -40,7 +41,7 @@ internal fun TrackToolsHost(vm: AppViewModel) {
             if (tool == null) AlertDialog(
                 onDismissRequest = close,
                 title = { Text(selected.title) },
-                text = { Column { Tool.entries.filterNot { it == Tool.Rediscover || it == Tool.Moments }.forEach { item -> TextButton(onClick = { tool = item }) { Text(item.label) } } } },
+                text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { Tool.entries.filterNot { it == Tool.Rediscover || it == Tool.Moments }.forEach { item -> TextButton(onClick = { tool = item }) { Text(item.label) } } } },
                 confirmButton = { TextButton(onClick = close) { Text("Закрыть") } }
             )
             when (tool) {
@@ -50,6 +51,7 @@ internal fun TrackToolsHost(vm: AppViewModel) {
                 Tool.Links -> LinksDialog(vm, selected) { tool = null }
                 Tool.SoundProfile -> SoundProfileDialog(vm, selected) { tool = null }
                 Tool.Versions -> SoundVersionsDialog(vm, selected) { tool = null }
+                Tool.Metadata -> PersonalMetadataDialog(vm, selected) { tool = null }
                 Tool.Rediscover, Tool.Moments, null -> Unit
             }
         }

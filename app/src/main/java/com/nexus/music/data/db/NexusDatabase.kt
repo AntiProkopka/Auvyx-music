@@ -27,7 +27,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListeningSpan::class,
         SoundVersion::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -44,8 +44,21 @@ abstract class NexusDatabase : RoomDatabase() {
         fun create(context: Context): NexusDatabase =
             Room.databaseBuilder(context.applicationContext, NexusDatabase::class.java, "nexus.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
+
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existing = db.query("PRAGMA table_info(tracks)").use { cursor ->
+                    val names = mutableSetOf<String>()
+                    while (cursor.moveToNext()) names += cursor.getString(1)
+                    names
+                }
+                for (column in listOf("personalTitle", "personalArtist", "personalAlbum", "personalArtworkUri")) {
+                    if (column !in existing) db.execSQL("ALTER TABLE tracks ADD COLUMN $column TEXT")
+                }
+            }
+        }
 
         internal val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {

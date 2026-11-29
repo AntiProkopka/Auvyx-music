@@ -18,7 +18,7 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE isFavorite = 1 ORDER BY title COLLATE NOCASE")
     fun observeFavorites(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE source = 'local' AND (title LIKE '%' || :q || '%' OR artist LIKE '%' || :q || '%' OR album LIKE '%' || :q || '%') ORDER BY title COLLATE NOCASE")
+    @Query("SELECT * FROM tracks WHERE source = 'local' AND (COALESCE(personalTitle,title) LIKE '%' || :q || '%' OR COALESCE(personalArtist,artist) LIKE '%' || :q || '%' OR COALESCE(personalAlbum,album) LIKE '%' || :q || '%') ORDER BY title COLLATE NOCASE")
     fun search(q: String): Flow<List<TrackEntity>>
 
     @Query("SELECT * FROM tracks")
@@ -56,6 +56,12 @@ interface TrackDao {
 
     @Query("UPDATE tracks SET uri = :uri, durationMs = :duration WHERE id = :id")
     suspend fun updateCatalogAudio(id: Long, uri: String, duration: Long)
+
+    @Query("SELECT * FROM tracks WHERE id = :id")
+    fun observeTrack(id: Long): Flow<TrackEntity?>
+
+    @Query("UPDATE tracks SET personalTitle = :title, personalArtist = :artist, personalAlbum = :album, personalArtworkUri = :artwork WHERE id = :id")
+    suspend fun setPersonalMetadata(id: Long, title: String?, artist: String?, album: String?, artwork: String?)
 
     @Query("UPDATE tracks SET isFavorite = :fav WHERE id = :id")
     suspend fun setFavorite(id: Long, fav: Boolean)

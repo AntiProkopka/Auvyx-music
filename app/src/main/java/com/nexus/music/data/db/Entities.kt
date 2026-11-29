@@ -27,7 +27,11 @@ data class TrackEntity(
     val sourceId: String? = null,
     val sourceUrl: String? = null,
     val artistId: String? = null,
-    val downloadedPath: String? = null
+    val downloadedPath: String? = null,
+    val personalTitle: String? = null,
+    val personalArtist: String? = null,
+    val personalAlbum: String? = null,
+    val personalArtworkUri: String? = null
 )
 
 @Entity(tableName = "playlists")
@@ -82,3 +86,10 @@ internal fun availableAlbumTitle(title: String, source: String?): String? = titl
     it.isNotEmpty() && !it.equals("Неизвестный альбом", ignoreCase = true) &&
         !(source == "soundcloud" && it.equals("SoundCloud", ignoreCase = true))
 }
+
+internal fun TrackEntity.displayMetadata(): TrackEntity = copy(
+    title = personalTitle ?: title,
+    artist = personalArtist ?: artist,
+    album = personalAlbum ?: album,
+    artworkUri = personalArtworkUri ?: artworkUri
+)

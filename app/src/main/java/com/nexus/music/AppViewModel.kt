@@ -19,6 +19,7 @@ import com.nexus.music.data.db.PlaylistEntity
 import com.nexus.music.data.db.PlaylistSummary
 import com.nexus.music.data.db.PlaylistTrackEntity
 import com.nexus.music.data.db.hasEnabledSource
+import com.nexus.music.data.db.displayMetadata
 import kotlinx.coroutines.flow.map
 import com.nexus.music.data.db.TrackEntity
 import com.nexus.music.data.soundcloud.SoundCloudRepository
@@ -54,6 +55,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     internal val trackTools = db.trackTools()
     internal val smartCollections = db.smartCollections()
     internal val soundVersions = db.soundVersions()
+    internal fun originalTrack(id: Long) = db.trackDao().observeTrack(id)
+    internal fun savePersonalMetadata(id: Long, title: String?, artist: String?, album: String?, artwork: String?) = saveTrackTools {
+        db.trackDao().setPersonalMetadata(id, title, artist, album, artwork)
+    }
 
     internal fun keepCollectionCover(uri: Uri): String? = runCatching {
         require(uri.scheme == "content")
@@ -100,13 +105,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val lazily = SharingStarted.WhileSubscribed(5_000)
 
     val tracks: StateFlow<List<TrackEntity>> =
-        db.trackDao().observeLocal().stateIn(viewModelScope, lazily, emptyList())
+        db.trackDao().observeLocal().map { rows -> rows.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
     val knownTracks: StateFlow<List<TrackEntity>> =
-        db.trackDao().observeAll().map { tracks -> tracks.filter { it.hasEnabledSource } }.stateIn(viewModelScope, lazily, emptyList())
+        db.trackDao().observeAll().map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
     val favorites: StateFlow<List<TrackEntity>> =
-        db.trackDao().observeFavorites().map { tracks -> tracks.filter { it.hasEnabledSource } }.stateIn(viewModelScope, lazily, emptyList())
+        db.trackDao().observeFavorites().map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
     val recent: StateFlow<List<TrackEntity>> =
-        db.historyDao().observeRecent(50).map { tracks -> tracks.filter { it.hasEnabledSource } }.stateIn(viewModelScope, lazily, emptyList())
+        db.historyDao().observeRecent(50).map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
     val listenCounts = db.historyDao().observeCounts().map { rows -> rows.associate { it.trackId to it.listens } }.stateIn(viewModelScope, lazily, emptyMap())
     internal fun identityStatistics(sinceMs: Long, sinceDay: Long, trackId: Long?, artist: ArtistTarget?):
         Flow<com.nexus.music.data.db.IdentityStats> = combine(
@@ -247,7 +252,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val searchResults: StateFlow<List<TrackEntity>> = searchQuery
         .debounce(300)
         .flatMapLatest { q ->
-            if (q.isBlank()) flowOf(emptyList<TrackEntity>()) else db.trackDao().search(q.trim())
+            if (q.isBlank()) flowOf(emptyList<TrackEntity>()) else db.trackDao().search(q.trim()).map { rows -> rows.map { it.displayMetadata() } }
         }
         .stateIn(viewModelScope, lazily, emptyList())
 
@@ -641,7 +646,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // Playlists
     fun playlist(id: Long): Flow<PlaylistEntity?> = db.playlistDao().observePlaylist(id)
-    fun playlistTracks(id: Long): Flow<List<TrackEntity>> = db.playlistDao().observeTracks(id).map { tracks -> tracks.filter { it.hasEnabledSource } }
+    fun playlistTracks(id: Long): Flow<List<TrackEntity>> = db.playlistDao().observeTracks(id).map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }
 
     internal fun forgottenTracks(): Flow<List<ForgottenTrack>> = combine(
         db.historyDao().forgotten(System.currentTimeMillis() - REDISCOVER_DAYS * DAY_MILLIS, REDISCOVER_MIN_STARTS),

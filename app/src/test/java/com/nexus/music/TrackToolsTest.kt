@@ -56,6 +56,23 @@ class TrackToolsTest {
         } finally { db.close() }
     }
 
+    @Test fun personalMetadataDoesNotOverwriteProviderValues() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), NexusDatabase::class.java).build()
+        try {
+            val dao = db.trackDao()
+            val id = dao.insertOrIgnore(TrackEntity(uri = "content://test/meta", title = "Original", artist = "Artist",
+                album = "Album", addedAt = 1, durationMs = 4000))
+            dao.setPersonalMetadata(id, "Custom", "Alias", null, "content://test/cover")
+            val original = dao.observeTrack(id).first()!!
+            assertEquals("Original", original.title)
+            assertEquals("Custom", original.displayMetadata().title)
+            assertEquals("Alias", original.displayMetadata().artist)
+            assertEquals("Album", original.displayMetadata().album)
+            dao.setPersonalMetadata(id, null, null, null, null)
+            assertEquals("Original", dao.observeTrack(id).first()!!.displayMetadata().title)
+        } finally { db.close() }
+    }
+
     @Test fun overlappingRangesAreMergedAndCannotConsumeTheWholeTrack() {
         fun range(start: Long, end: Long) = SkipRange(1, start, end, "", true)
         assertEquals(listOf(0L until 1_900), mergedRanges(listOf(range(200, 1_200), range(0, 500),
