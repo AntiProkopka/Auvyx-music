@@ -87,7 +87,8 @@ data class PlaylistSummary(
 internal val TrackEntity.hasEnabledSource: Boolean
     get() = source == "local" || source == "soundcloud" || (source == "moment" &&
         momentSourceId != null && momentStartMs != null && momentEndMs != null &&
-        momentEndMs > momentStartMs && !momentAudioUri.isNullOrBlank())
+        momentStartMs >= 0L && momentEndMs > momentStartMs &&
+        durationMs == momentEndMs - momentStartMs && !momentAudioUri.isNullOrBlank())
 
 internal fun availableAlbumTitle(title: String, source: String?): String? = title.trim().takeIf {
     it.isNotEmpty() && !it.equals("Неизвестный альбом", ignoreCase = true) &&

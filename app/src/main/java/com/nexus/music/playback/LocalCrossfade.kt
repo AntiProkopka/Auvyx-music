@@ -115,7 +115,8 @@ internal class LocalCrossfade(private val primary: ExoPlayer, private val makeOv
         if (handoff) primary.seekTo(newPosition.mediaItemIndex, elapsed)
     }
     private fun canOverlap(item: MediaItem?): Boolean {
-        return when (item?.localConfiguration?.uri?.scheme) {
+        if (item == null || item.clippingConfiguration != MediaItem.ClippingConfiguration.UNSET) return false
+        return when (item.localConfiguration?.uri?.scheme) {
             "content", "file", "auvyx-sc" -> true
             else -> false
         }

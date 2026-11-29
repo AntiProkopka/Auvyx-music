@@ -58,6 +58,12 @@ internal object LibraryImport {
                     item = virtual.copy(addedAt = item.addedAt, isFavorite = item.isFavorite)
                 }
                 val prior = existing[path] ?: item.sourceId?.let { dao.getBySourceId(source, it) }
+                if (source == "moment" && prior != null) {
+                    require(prior.source == "moment" && prior.momentSourceId == item.momentSourceId &&
+                        prior.momentStartMs == item.momentStartMs && prior.momentEndMs == item.momentEndMs) {
+                        "В копии найден конфликт идентификатора момента"
+                    }
+                }
                 val id = prior?.id ?: dao.insertOrIgnore(item)
                 require(id > 0)
                 if (item.isFavorite) dao.setFavorite(id, true)

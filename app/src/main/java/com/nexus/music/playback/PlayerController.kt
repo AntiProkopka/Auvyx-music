@@ -84,6 +84,7 @@ class PlayerController internal constructor(
     private var lastLoggedId: String? = null
     private var queue: List<QueueItem> = emptyList()
     private var saveParametersJob: Job? = null
+    private var queueWriteRevision = 0L
     internal val finiteRepeat = repeatSession.state
     internal val temporaryQueue = settings.temporaryQueue.stateIn(scope, SharingStarted.Eagerly, null)
     private val _queueMemoryBusy = MutableStateFlow(false)
@@ -181,6 +182,7 @@ class PlayerController internal constructor(
             c.shuffleModeEnabled, finiteRepeat.value?.restoreMode ?: c.repeatMode,
             c.playWhenReady && c.playbackState != Player.STATE_ENDED)
         _queueMemoryBusy.value = true
+        queueWriteRevision++
         // Pause immediately so the captured position does not move while the snapshot is written.
         c.pause()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -218,6 +220,7 @@ class PlayerController internal constructor(
 
     internal fun restorePreviousQueue() = withController { c ->
         _queueMemoryBusy.value = true
+        queueWriteRevision++
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 queueStorage.withLock {
@@ -264,7 +267,7 @@ class PlayerController internal constructor(
         val available = tracks.filter { it.hasEnabledSource }
         if (available.isEmpty()) return
         withController { c ->
-            soundProfiles.selectVariant(null, null)
+            clearPlaybackOverrides()
             val index = if (shuffle) available.indices.random() else available.indexOf(selected).coerceAtLeast(0)
             lastLoggedId = null
             c.shuffleModeEnabled = shuffle
@@ -288,6 +291,7 @@ class PlayerController internal constructor(
     private fun playTrackVariant(track: TrackEntity, overrides: SoundOverrides?) {
         if (!track.hasEnabledSource) return
         withController { controller ->
+            clearPlaybackOverrides()
             soundProfiles.selectVariant(track.id, overrides)
             val id = track.id.toString()
             val current = controller.currentMediaItemIndex
@@ -308,9 +312,8 @@ class PlayerController internal constructor(
     // Transport controls
     fun playQueueIndex(index: Int) = withController { c ->
         if (index in 0 until c.mediaItemCount) {
-            soundProfiles.selectVariant(null, null)
+            clearPlaybackOverrides()
             lastLoggedId = null
-            repeatSession.cancel()
             c.seekToDefaultPosition(index)
             c.play()
         }
@@ -332,11 +335,22 @@ class PlayerController internal constructor(
         }
     }
 
-    fun next() = withController { stopMoment(); repeatSession.cancel(); it.seekToNext() }
-    fun previous() = withController { stopMoment(); repeatSession.cancel(); it.seekToPrevious() }
+    private fun clearPlaybackOverrides() {
+        stopMoment()
+        rangePreview.value = null
+        repeatSession.cancel()
+        soundProfiles.selectVariant(null, null)
+    }
+
+    fun next() = withController { clearPlaybackOverrides(); it.seekToNext() }
+    fun previous() = withController { clearPlaybackOverrides(); it.seekToPrevious() }
 
     internal fun playMoment(track: TrackEntity, moment: com.nexus.music.data.db.TrackMoment, loop: Boolean) {
+        if (!track.hasEnabledSource || track.id != moment.trackId) return
         withController { c ->
+            repeatSession.cancel()
+            soundProfiles.selectVariant(null, null)
+            if (rangePreview.value?.id != moment.id) rangePreview.value = null
             val id = track.id.toString()
             val index = if (c.currentMediaItem?.mediaId == id) c.currentMediaItemIndex
             else (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == id }
@@ -462,6 +476,19 @@ class PlayerController internal constructor(
         if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
     }
 
+    internal fun refreshTrackMetadata(track: TrackEntity) = withController { c ->
+        if (!track.hasEnabledSource || !c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return@withController
+        val updated = toMediaItem(track)
+        for (index in 0 until c.mediaItemCount) {
+            val old = c.getMediaItemAt(index)
+            if (old.mediaId == updated.mediaId && old.mediaMetadata != updated.mediaMetadata) {
+                c.replaceMediaItem(index, updated)
+            }
+        }
+        rebuildQueue()
+        refreshState()
+    }
+
     fun removeTracks(ids: Set<Long>) = withController { c ->
         for (i in c.mediaItemCount - 1 downTo 0) {
             val id = c.getMediaItemAt(i).mediaId.toLongOrNull()
@@ -551,11 +578,12 @@ class PlayerController internal constructor(
     private fun persistQueue() {
         if (_queueMemoryBusy.value) return
         if (queue.any { it.mediaId.toLongOrNull() == null }) return
+        val revision = ++queueWriteRevision
         val rows = queue.mapNotNull { it.mediaId.toLongOrNull() }
             .mapIndexed { index, id -> QueueEntity(position = index, trackId = id) }
         scope.launch {
             queueStorage.withLock {
-                if (!_queueMemoryBusy.value) {
+                if (!_queueMemoryBusy.value && revision == queueWriteRevision) {
                     runCatching { db.queueDao().replace(rows) }
                         .onFailure { Log.w(TAG, "Не удалось сохранить очередь", it) }
                 }
@@ -594,7 +622,7 @@ class PlayerController internal constructor(
         val c = controller ?: return
         val item = c.currentMediaItem ?: return
         val id = item.mediaId
-        if (id == lastLoggedId) return
+        if (rangePreview.value != null || id == lastLoggedId) return
         lastLoggedId = id
         val trackId = id.toLongOrNull() ?: return
         scope.launch {

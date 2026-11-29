@@ -63,6 +63,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     internal fun originalTrack(id: Long) = db.trackDao().observeTrack(id)
     internal fun savePersonalMetadata(id: Long, title: String?, artist: String?, album: String?, artwork: String?) = saveTrackTools {
         db.trackDao().setPersonalMetadata(id, title, artist, album, artwork)
+        db.trackDao().getByIds(listOf(id)).singleOrNull()?.let(player::refreshTrackMetadata)
     }
 
     internal fun keepCollectionCover(uri: Uri): String? = runCatching {
