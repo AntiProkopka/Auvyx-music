@@ -367,18 +367,23 @@ class PlayerController internal constructor(
 
     fun playTrack(track: TrackEntity) = playTrackVariant(track, null)
 
+    internal fun playOriginalVersion(track: TrackEntity) = playTrackVariant(track, null, forceOriginal = true)
+
     internal fun playSoundVersion(track: TrackEntity, speed: Float, pitch: Float) {
         require(speed in .5f..2f && pitch in .5f..2f)
         playTrackVariant(track, SoundOverrides(speed = speed, pitch = pitch))
     }
 
-    private fun playTrackVariant(track: TrackEntity, overrides: SoundOverrides?) {
+    private fun playTrackVariant(track: TrackEntity, overrides: SoundOverrides?, forceOriginal: Boolean = false) {
         if (!track.hasEnabledSource) return
         withController { controller ->
             val id = track.id.toString()
             val changingTrack = controller.currentMediaItem?.mediaId != id
-            if (changingTrack || overrides != null) {
+            if (changingTrack || overrides != null || forceOriginal) {
                 clearPlaybackOverrides()
+                if (changingTrack && (0 until controller.mediaItemCount).none { controller.getMediaItemAt(it).mediaId == id }) {
+                    soundProfiles.selectScene(null)
+                }
                 soundProfiles.selectVariant(track.id, overrides)
             }
             val current = controller.currentMediaItemIndex
@@ -388,7 +393,7 @@ class PlayerController internal constructor(
                     controller.addMediaItem(it, toMediaItem(track))
                 }
                 controller.seekToDefaultPosition(index)
-            } else if (overrides != null || controller.playbackState == Player.STATE_ENDED) {
+            } else if (forceOriginal || overrides != null || controller.playbackState == Player.STATE_ENDED) {
                 controller.seekToDefaultPosition()
             }
             if (controller.playbackState == Player.STATE_IDLE) controller.prepare()

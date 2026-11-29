@@ -31,7 +31,7 @@ internal fun SoundVersionsDialog(vm: AppViewModel, track: TrackEntity, close: ()
                     Text("Одна композиция, разные версии. Связи не меняют исходные файлы.", style = MaterialTheme.typography.bodySmall)
                     byId[root]?.let { original ->
                         Text("Original", style = MaterialTheme.typography.labelLarge)
-                        TextButton(onClick = { vm.playTrack(original); close() }) { Text(original.title) }
+                        TextButton(onClick = { vm.player.playOriginalVersion(original); close() }) { Text(original.title) }
                     }
                 }
                 items(group, key = { it.id }) { row ->
@@ -43,7 +43,7 @@ internal fun SoundVersionsDialog(vm: AppViewModel, track: TrackEntity, close: ()
                         TextButton(enabled = member != null, onClick = {
                             if (member != null) {
                                 if (row.speed != null && row.pitch != null) vm.player.playSoundVersion(member, row.speed, row.pitch)
-                                else vm.playTrack(member)
+                                else vm.player.playOriginalVersion(member)
                                 close()
                             }
                         }) { Text("Играть") }

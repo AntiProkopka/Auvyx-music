@@ -142,6 +142,7 @@ class ThemeNavigationTest {
             }
         }
         awaitState { controller.state.value.durationMs == 12000L && controller.state.value.isPlaying }
+        org.junit.Assert.assertEquals(tracks.take(2).map { it.id.toString() }, controller.state.value.queue.map { it.mediaId })
         compose.runOnUiThread { controller.pause(); controller.seekTo(1500L); controller.next() }
         awaitState { controller.state.value.title == "Audio 2" && !controller.state.value.isPlaying && controller.state.value.canSeek }
         compose.runOnUiThread { controller.seekTo(2000L) }
@@ -192,6 +193,12 @@ class ThemeNavigationTest {
         awaitState { controller.state.value.speed == 1.1f }
         compose.runOnUiThread { controller.playTrack(tracks[0]) }
         awaitState { controller.state.value.speed == 1.25f && app.soundProfiles.effective.value.eqEnabled }
+        compose.runOnUiThread { controller.playSoundVersion(tracks[0], .7f, .9f) }
+        awaitState { controller.state.value.speed == .7f && controller.state.value.pitch == .9f }
+        compose.runOnUiThread { controller.pause(); controller.playTrack(tracks[0]) }
+        awaitState { controller.state.value.showPause && controller.state.value.speed == .7f }
+        compose.runOnUiThread { controller.playOriginalVersion(tracks[0]) }
+        awaitState { controller.state.value.speed == 1.25f && controller.state.value.pitch == 1.25f }
     }
 
     @Test fun finiteRepeatFinishesThreePassesThroughMediaSession() {

@@ -9,9 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
@@ -97,25 +97,36 @@ private fun ClassicCanvasSlider(value: Float, onValueChange: (Float) -> Unit, mo
     val density = LocalDensity.current
     val margin = with(density) { 6.dp.toPx() }
     fun applyFraction(f: Float) { update(classicSliderValue(f, range, steps)) }
-    val gesture = if (!enabled) Modifier else Modifier.pointerInput(range, steps, vertical, rtl, margin) {
-        fun fromPoint(point: Offset): Float {
-            val length = (if (vertical) size.height else size.width).toFloat()
-            val extent = (length - 2 * margin).coerceAtLeast(1f)
-            val position = if (vertical) length - point.y else if (rtl) length - point.x else point.x
-            return ((position - margin) / extent).coerceIn(0f, 1f)
-        }
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            down.consume()
-            applyFraction(fromPoint(down.position))
-            try {
-                drag(down.id) { change ->
-                    applyFraction(fromPoint(change.position))
-                    change.consume()
-                }
-            } finally { finish?.invoke() }
-        }
+    fun pointFraction(point: Offset, width: Int, height: Int): Float {
+        val length = (if (vertical) height else width).toFloat()
+        val extent = (length - 2 * margin).coerceAtLeast(1f)
+        val position = if (vertical) length - point.y else if (rtl) length - point.x else point.x
+        return ((position - margin) / extent).coerceIn(0f, 1f)
     }
+    val gesture = if (!enabled) Modifier else Modifier
+        .pointerInput(range, steps, vertical, rtl, margin) {
+            detectTapGestures(onTap = { point ->
+                applyFraction(pointFraction(point, size.width, size.height))
+                finish?.invoke()
+            })
+        }
+        .pointerInput(range, steps, vertical, rtl, margin) {
+            if (vertical) detectVerticalDragGestures(
+                onDragStart = { applyFraction(pointFraction(it, size.width, size.height)) },
+                onDragEnd = { finish?.invoke() },
+                onDragCancel = { finish?.invoke() }
+            ) { change, _ ->
+                applyFraction(pointFraction(change.position, size.width, size.height))
+                change.consume()
+            } else detectHorizontalDragGestures(
+                onDragStart = { applyFraction(pointFraction(it, size.width, size.height)) },
+                onDragEnd = { finish?.invoke() },
+                onDragCancel = { finish?.invoke() }
+            ) { change, _ ->
+                applyFraction(pointFraction(change.position, size.width, size.height))
+                change.consume()
+            }
+        }
     Canvas(modifier.then(gesture).semantics {
         progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range), range, steps)
         if (!enabled) disabled()
