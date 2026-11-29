@@ -11,3 +11,7 @@ captures/
 *.keystore
 
 /.private/
+
+/.agents/
+/AGENTS.md
+/openspec/
