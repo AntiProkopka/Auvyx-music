@@ -121,6 +121,13 @@ def main():
     tap("Обложка")
     find("сейчас играет")
     screenshot("06-player")
+    # Check audio tools before the long navigation sequence. Capture a real
+    # EQ screenshot and verify closing and reopening do not break transport.
+    tap("Эквалайзер и Speed Lab")
+    find("Эквалайзер")
+    screenshot("06-equalizer")
+    adb("shell", "input", "keyevent", "4")
+    find("сейчас играет")
     if V5:
         before = find("Играть").get("bounds")
         long_tap("Повтор")

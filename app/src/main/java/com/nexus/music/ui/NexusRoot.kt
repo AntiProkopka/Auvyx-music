@@ -166,10 +166,10 @@ fun NexusRoot(vm: AppViewModel) {
                     GlassWallpaper(vm)
                     val shade = MaterialTheme.colorScheme.background
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                        0f to shade.copy(alpha = .76f),
-                        .40f to shade.copy(alpha = .52f),
-                        .73f to shade.copy(alpha = .54f),
-                        1f to shade.copy(alpha = .86f)
+                        0f to shade.copy(alpha = .80f),
+                        .40f to shade.copy(alpha = .72f),
+                        .73f to shade.copy(alpha = .74f),
+                        1f to shade.copy(alpha = .90f)
                     )))
                     AtmosphericLight(route == "player")
                 }

@@ -109,6 +109,7 @@ class PlayerController internal constructor(
                 savePlaybackPosition()
             }
             refreshState()
+            if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) savePlaybackPosition()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
                 if (player.isPlaying) logHistory() else savePlaybackPosition()
             }
@@ -661,19 +662,23 @@ class PlayerController internal constructor(
         val saved = db.queueDao().getAll()
         if (saved.isEmpty()) return
         val byId = saved.map { it.trackId }.distinct().chunked(500).flatMap { db.trackDao().getByIds(it) }.associateBy { it.id }
-        val available = saved.mapIndexedNotNull { index, entry ->
-            byId[entry.trackId]?.takeIf { it.hasEnabledSource }?.let { index to it }
+        val available = saved.mapNotNull { entry ->
+            byId[entry.trackId]?.takeIf { it.hasEnabledSource }?.let { entry.position to it }
         }
         if (available.isEmpty()) return
-        val savedIndex = settings.queueIndex.first().coerceIn(0, saved.lastIndex)
+        val savedIndex = settings.queueIndex.first().coerceAtLeast(0)
         val index = available.indexOfFirst { it.first >= savedIndex }.takeIf { it >= 0 } ?: available.lastIndex
-        val position = if (available[index].first == savedIndex) settings.queuePosition.first().coerceAtLeast(0L) else 0L
+        val requestedPosition = if (available[index].first == savedIndex) settings.queuePosition.first().coerceAtLeast(0L) else 0L
         val ordered = available.map { it.second }
+        val duration = ordered[index].durationMs
+        val position = if (duration > 0) requestedPosition.coerceAtMost(duration - 1) else requestedPosition
         c.shuffleModeEnabled = settings.shuffle.first()
         c.repeatMode = settings.repeatMode.first()
         if (c.mediaItemCount != 0) return
         c.setMediaItems(ordered.map(::toMediaItem), index, position)
         c.prepare()
+        db.queueDao().replace(ordered.mapIndexed { i, track -> QueueEntity(i, track.id) })
+        settings.setPlayback(index, position)
     }
 
     private fun rebuildQueue() {

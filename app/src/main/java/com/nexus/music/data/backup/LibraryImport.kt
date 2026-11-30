@@ -119,10 +119,17 @@ internal object LibraryImport {
                 require(day in -719162L..2932896L && millis in 0L..172800000L)
                 db.listeningSpans().save(ListeningSpan(id, track, day, millis))
             }
-            val queue = tables.rows("play_queue").sortedBy { it.getInt("position") }
-                .mapNotNull { tracks[it.getLong("trackId")] }.mapIndexed { i, id -> QueueEntity(i, id) }
+            val queueRows = tables.rows("play_queue").sortedBy { it.getInt("position") }
+                .mapNotNull { row -> tracks[row.getLong("trackId")]?.let { row.getInt("position") to it } }
+            val queue = queueRows.mapIndexed { i, row -> QueueEntity(i, row.second) }
             val restoreQueue = queue.isNotEmpty() && db.queueDao().getAll().isEmpty()
-            if (restoreQueue) db.queueDao().replace(queue)
+            if (restoreQueue) {
+                val oldIndex = prefs.optInt("queue_index", 0)
+                val newIndex = queueRows.indexOfFirst { it.first >= oldIndex }.takeIf { it >= 0 } ?: queueRows.lastIndex
+                prefs.put("queue_index", newIndex)
+                if (queueRows[newIndex].first != oldIndex) prefs.put("queue_position", 0L)
+                db.queueDao().replace(queue)
+            }
             restoreTrackTools(tables, tracks, db, playlists)
             settings.restoreSettings(prefs, tracks, if (restoreQueue) queue.size else 0)
         }

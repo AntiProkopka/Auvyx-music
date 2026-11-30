@@ -2,6 +2,8 @@ package com.nexus.music.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -150,7 +152,8 @@ private fun ClassicPlaylistTile(title: String, type: String, count: Int, artwork
 internal fun ClassicLibraryImport(onClose: () -> Unit, onFiles: () -> Unit, onFolder: () -> Unit,
     onScan: () -> Unit, onPlaylist: () -> Unit, onSmart: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
             Text("Добавить в медиатеку", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
             listOf(
                 Triple("Выбрать файлы", "Импорт аудиофайлов", onFiles),

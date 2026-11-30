@@ -669,10 +669,12 @@ private fun PlayerBottomSheet(onDismiss: () -> Unit, content: @Composable Column
         // The sheet owns its surface. A clip on the outer modifier stays above
         // Material's moving anchor and can cut the sheet in its translated position.
         dragHandle = if (isGlass) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }),
-        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.90f).frosted(MaterialTheme.shapes.extraLarge, GlassRole.Panel)) {
+        // ModalBottomSheet is a separate Android window. Do not sample the
+        // main window's live Haze recording from inside this surface.
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.90f)) {
             if (isGlass) Box(Modifier.align(Alignment.CenterHorizontally)) { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
             content()
         }
