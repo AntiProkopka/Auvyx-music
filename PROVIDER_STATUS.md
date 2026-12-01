@@ -12,3 +12,7 @@ Reference: Unison (GPL-3.0). Its architecture is useful; no upstream implementat
 - Native playback, effects, offline, crossfade, queue restoration, and live service behavior must be independently verified before promoting any source to the release. A successful build or fixture test does not prove access to a service.
 
 CI: the first provider-review build compiled but two QueueMemoryTest cases failed because Maven Central returned 429 while fetching the default Robolectric Android 14 SDK. QueueMemoryTest is pinned to SDK 33 to match other tests; all assertions retained. The next full CI run is required to verify the fix.
+
+## Library integration
+
+The review search screen now includes individual provider filters and uses shared track rows for eligible native catalog entries. New search actions save stable provider IDs before using the existing favorites, playlist picker and queue actions. Library views react to session changes, and playlist counts use the same provider visibility. Backup import accepts stable Yandex and VK IDs and rejects temporary media URLs. New regression tests cover mixed playlists, source identity, favorites, history, queue and backup. These are integration paths and fixture tests; live provider access is not established by them. NewPipe is still an optional local compile experiment; no linked APK is published. Crossfade, offline and provider-specific album/artist pages are not implemented for the new sources.

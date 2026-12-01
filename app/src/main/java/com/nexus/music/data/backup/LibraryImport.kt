@@ -41,7 +41,14 @@ internal object LibraryImport {
                 val source = row.getString("source")
                 val path = row.getString("uri")
                 require(old > 0 && old !in tracks)
-                require(source in setOf("local","soundcloud","spotify","youtube","moment"))
+                require(source in setOf("local","soundcloud","spotify","youtube","moment","yandex","vk"))
+                if (source == "yandex" || source == "vk") {
+                    val sourceId = requireNotNull(row.text("sourceId"))
+                    val pattern = if (source == "yandex") Regex("[0-9]+") else Regex("-?[0-9]+_[0-9]+")
+                    require(pattern.matches(sourceId))
+                    require(path == "auvyx-$source://track/$sourceId")
+                    require(row.text("sourceUrl") == null)
+                }
                 if (source == "local") require(Uri.parse(path).scheme == "content")
                 var item = TrackEntity(uri = path, title = row.getString("title"), artist = row.getString("artist"),
                     album = row.getString("album"), addedAt = row.getLong("addedAt"), durationMs = row.getLong("durationMs"),

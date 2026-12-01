@@ -3,6 +3,8 @@ on:
   push:
     branches: [provider-prototype]
     paths:
+      - 'app/src/main/**'
+      - 'app/src/test/**'
       - 'app/src/newpipeExperiment/**'
       - 'app/src/noNewpipe/**'
       - 'app/build.gradle.kts'
