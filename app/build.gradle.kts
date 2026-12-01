@@ -18,6 +18,11 @@ require(spotifyClientId.isEmpty() || spotifyClientId.matches(Regex("[a-fA-F0-9]{
     "AUVYX_SPOTIFY_CLIENT_ID must be the public Client ID of AUVYX's Spotify application."
 }
 
+val newPipeExperiment = providers.gradleProperty("auvyx.newPipeExperiment").isPresent
+require(!newPipeExperiment || providers.gradleProperty("auvyx.providerReview").isPresent) {
+    "NewPipe is only supported in the isolated provider review build."
+}
+
 android {
     namespace = "com.nexus.music"
     compileSdk {
@@ -32,6 +37,10 @@ android {
         versionName = "Alpha 2.1"
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
     }
+
+    sourceSets.getByName("main").java.srcDir(
+        if (newPipeExperiment) "src/newpipeExperiment/java" else "src/noNewpipe/java"
+    )
 
     val libraryTest = providers.gradleProperty("auvyx.libraryTest").isPresent
     val providerReview = providers.gradleProperty("auvyx.providerReview").isPresent
@@ -65,6 +74,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = newPipeExperiment
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -90,6 +100,11 @@ kotlin {
 }
 
 dependencies {
+    if (newPipeExperiment) {
+        implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.4")
+        implementation("com.squareup.okhttp3:okhttp:4.12.0")
+        coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.14.1")

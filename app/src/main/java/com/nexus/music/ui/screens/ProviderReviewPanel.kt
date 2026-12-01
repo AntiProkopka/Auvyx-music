@@ -72,7 +72,7 @@ internal fun providerReviewResults(query: String, enabled: Boolean): ReviewRows 
 internal fun LazyListScope.providerReviewRows(rows: ReviewRows, vm: AppViewModel) {
     if (rows.loading) item { Text("Поиск по экспериментальным источникам…", Modifier.padding(16.dp)) }
     val result = rows.result ?: return
-    val labels = mapOf(ProviderId.YOUTUBE to "YouTube (каталог)", ProviderId.YANDEX to "Яндекс Музыка", ProviderId.VK to "VK Музыка")
+    val labels = mapOf(ProviderId.YOUTUBE to if (YouTubeExperiment.available) "YouTube Music (эксперимент)" else "YouTube (каталог)", ProviderId.YANDEX to "Яндекс Музыка", ProviderId.VK to "VK Музыка")
     for ((provider, title) in labels) {
         item { Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
         if (provider in result.failed) item { Text("Источник отклонил запрос или недоступен", Modifier.padding(horizontal = 16.dp)) }
@@ -88,7 +88,7 @@ internal fun LazyListScope.providerReviewRows(rows: ReviewRows, vm: AppViewModel
                 headlineContent = { Text(entry.recording.title) },
                 supportingContent = { Text(entry.recording.artists.joinToString(", ").ifBlank { "Исполнитель не указан" }) },
                 trailingContent = {
-                    if (track != null && index >= 0) TextButton(onClick = { vm.playCatalog(native, index) }) { Text("Играть") }
+                    if (track != null && index >= 0) TextButton(onClick = { vm.playCatalog(native, index) }) { Text(if (provider == ProviderId.YOUTUBE) "Проверить и играть" else "Играть") }
                     else if (page != null) TextButton(onClick = { uriHandler.openUri(page) }) { Text("Открыть") }
                     else Text("Аудио недоступно")
                 }

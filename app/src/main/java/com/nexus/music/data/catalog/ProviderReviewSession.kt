@@ -31,7 +31,8 @@ internal object ProviderReviewSession {
 
     fun catalogs(config: ProviderReviewCredentials): List<MusicCatalog> = if (!enabled) emptyList() else buildList {
         add(YandexMusicCatalog(config.yandexToken.trim().takeIf { it.isNotEmpty() }))
-        if (config.youtubeKey.isNotBlank()) add(YouTubeDataCatalog(config.youtubeKey.trim()))
+        if (YouTubeExperiment.available) add(YouTubeExperiment.catalog())
+        else if (config.youtubeKey.isNotBlank()) add(YouTubeDataCatalog(config.youtubeKey.trim()))
         if (config.vkToken.isNotBlank()) add(VkMusicCatalog(config.vkToken.trim()))
     }
 
@@ -51,6 +52,15 @@ internal object ProviderReviewSession {
     fun nativeTrack(entry: MusicCatalogEntry): TrackEntity? {
         val record = entry.recording
         if (record.ref.provider == ProviderId.VK) return vkTrack(entry)
+        if (record.ref.provider == ProviderId.YOUTUBE) {
+            if (!enabled || !YouTubeExperiment.available ||
+                !Regex("[A-Za-z0-9_-]{11}").matches(record.ref.id) || record.durationMs <= 0) return null
+            return TrackEntity(uri = "auvyx-yt://track/${record.ref.id}",
+                title = record.title, artist = record.artists.joinToString(", "),
+                album = entry.album, durationMs = record.durationMs, addedAt = System.currentTimeMillis(),
+                artworkUri = entry.artwork, source = "youtube", sourceId = record.ref.id,
+                sourceUrl = entry.pageUrl)
+        }
         if (!canPlayYandex || record.ref.provider != ProviderId.YANDEX ||
             !Regex("[0-9]+").matches(record.ref.id) || record.durationMs <= 0) return null
         return TrackEntity(

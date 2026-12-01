@@ -89,6 +89,8 @@ data class PlaylistSummary(
 
 internal val TrackEntity.hasEnabledSource: Boolean
     get() = source == "local" || source == "soundcloud" ||
+        (source == "youtube" && com.nexus.music.data.catalog.YouTubeExperiment.available &&
+            !sourceId.isNullOrBlank() && uri == "auvyx-yt://track/$sourceId") ||
         (source == "vk" && com.nexus.music.data.catalog.ProviderReviewSession.canPlayVk &&
             !sourceId.isNullOrBlank() && uri == "auvyx-vk://track/$sourceId") ||
         (source == "yandex" && com.nexus.music.data.catalog.ProviderReviewSession.canPlayYandex &&
