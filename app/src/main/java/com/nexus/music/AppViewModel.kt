@@ -19,6 +19,7 @@ import com.nexus.music.data.db.PlaylistEntity
 import com.nexus.music.data.db.PlaylistSummary
 import com.nexus.music.data.db.PlaylistTrackEntity
 import com.nexus.music.data.db.hasEnabledSource
+import com.nexus.music.data.catalog.ProviderReviewSession
 import com.nexus.music.data.db.displayMetadata
 import com.nexus.music.data.db.artistKey
 import com.nexus.music.data.db.localArtistKey
@@ -183,14 +184,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val lazily = SharingStarted.WhileSubscribed(5_000)
 
+    private fun visibleCatalogRows(rows: Flow<List<TrackEntity>>): Flow<List<TrackEntity>> =
+        combine(rows, ProviderReviewSession.credentials) { tracks, _ ->
+            tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() }
+        }
+
     val tracks: StateFlow<List<TrackEntity>> =
         db.trackDao().observeLocal().map { rows -> rows.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
     val knownTracks: StateFlow<List<TrackEntity>> =
-        db.trackDao().observeAll().map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
+        visibleCatalogRows(db.trackDao().observeAll()).stateIn(viewModelScope, lazily, emptyList())
     val favorites: StateFlow<List<TrackEntity>> =
-        db.trackDao().observeFavorites().map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
+        visibleCatalogRows(db.trackDao().observeFavorites()).stateIn(viewModelScope, lazily, emptyList())
     val recent: StateFlow<List<TrackEntity>> =
-        db.historyDao().observeRecent(50).map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }.stateIn(viewModelScope, lazily, emptyList())
+        visibleCatalogRows(db.historyDao().observeRecent(50)).stateIn(viewModelScope, lazily, emptyList())
     val listenCounts = db.historyDao().observeCounts().map { rows -> rows.associate { it.trackId to it.listens } }.stateIn(viewModelScope, lazily, emptyMap())
     internal fun identityStatistics(sinceMs: Long, sinceDay: Long, trackId: Long?, artist: ArtistTarget?):
         Flow<com.nexus.music.data.db.IdentityStats> = combine(
@@ -210,7 +216,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }.flowOn(Dispatchers.Default)
 
     val playlists: StateFlow<List<PlaylistSummary>> =
-        db.playlistDao().observePlaylists().stateIn(viewModelScope, lazily, emptyList())
+        ProviderReviewSession.credentials.flatMapLatest {
+            db.playlistDao().observePlaylistsForSources(ProviderReviewSession.visibleSources())
+        }.stateIn(viewModelScope, lazily, emptyList())
 
     val themeMode: StateFlow<String> =
         settings.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, "system")
@@ -482,13 +490,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    internal fun withReviewCatalog(track: TrackEntity, action: (TrackEntity) -> Unit) {
+        viewModelScope.launch {
+            try {
+                require(track.source in setOf("youtube", "yandex", "vk") && track.hasEnabledSource)
+                val saved = db.withTransaction { ensureCatalog(track) }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                require(saved.hasEnabledSource)
+                action(saved.displayMetadata())
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { messages.tryEmit("Источник недоступен или трек не сохранён") }
+        }
+    }
+
     private var catalogQueueJob: Job? = null
-    fun playCatalog(tracks: List<TrackEntity>, index: Int) {
+    fun playCatalog(tracks: List<TrackEntity>, index: Int, search: String? = null) {
         requestedTrack?.cancel()
         catalogQueueJob?.cancel()
         catalogQueueJob = viewModelScope.launch {
-            runCatching { player.playTracks(tracks.map { ensureCatalog(it) }, index) }
-                .onFailure { if (it !is kotlinx.coroutines.CancellationException) messages.tryEmit("Не удалось подготовить очередь") }
+            try {
+                val selected = tracks.getOrNull(index)?.takeIf { it.hasEnabledSource } ?: return@launch
+                val eligible = tracks.filter { it.hasEnabledSource }.distinctBy { it.source to it.sourceId }
+                val start = eligible.indexOfFirst { it.source == selected.source && it.sourceId == selected.sourceId }
+                if (start < 0) return@launch
+                val saved = db.withTransaction { eligible.map { ensureCatalog(it) } }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (!saved[start].hasEnabledSource) return@launch
+                player.playTracks(saved, start)
+                if (search != null) settings.rememberSearch(search, saved[start].uri)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { messages.tryEmit("Не удалось подготовить очередь") }
         }
     }
 
@@ -799,7 +830,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // Playlists
     fun playlist(id: Long): Flow<PlaylistEntity?> = db.playlistDao().observePlaylist(id)
-    fun playlistTracks(id: Long): Flow<List<TrackEntity>> = db.playlistDao().observeTracks(id).map { tracks -> tracks.filter { it.hasEnabledSource }.map { it.displayMetadata() } }
+    fun playlistTracks(id: Long): Flow<List<TrackEntity>> = visibleCatalogRows(db.playlistDao().observeTracks(id))
 
     internal fun forgottenTracks(): Flow<List<ForgottenTrack>> = combine(
         db.historyDao().forgotten(System.currentTimeMillis() - REDISCOVER_DAYS * DAY_MILLIS, REDISCOVER_MIN_STARTS),

@@ -11,6 +11,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nexus.music.AppViewModel
 import com.nexus.music.data.catalog.*
+import com.nexus.music.data.db.TrackEntity
+import com.nexus.music.ui.components.TrackRow
+import com.nexus.music.ui.components.MenuAction
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
 @Composable
@@ -69,11 +73,15 @@ internal fun providerReviewResults(query: String, enabled: Boolean): ReviewRows 
     return rows
 }
 
-internal fun LazyListScope.providerReviewRows(rows: ReviewRows, vm: AppViewModel) {
+internal fun LazyListScope.providerReviewRows(
+    rows: ReviewRows, vm: AppViewModel, query: String,
+    selectedSource: String, onAddToPlaylist: (TrackEntity) -> Unit
+) {
     if (rows.loading) item { Text("Поиск по экспериментальным источникам…", Modifier.padding(16.dp)) }
     val result = rows.result ?: return
     val labels = mapOf(ProviderId.YOUTUBE to if (YouTubeExperiment.available) "YouTube Music (эксперимент)" else "YouTube (каталог)", ProviderId.YANDEX to "Яндекс Музыка", ProviderId.VK to "VK Музыка")
     for ((provider, title) in labels) {
+        if (selectedSource != "all" && selectedSource != provider.name.lowercase(java.util.Locale.ROOT)) continue
         item { Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
         if (provider in result.failed) item { Text("Источник отклонил запрос или недоступен", Modifier.padding(horizontal = 16.dp)) }
         else if (provider !in result.tracks) item { Text("Не настроен доступ к каталогу", Modifier.padding(horizontal = 16.dp)) }
@@ -84,15 +92,37 @@ internal fun LazyListScope.providerReviewRows(rows: ReviewRows, vm: AppViewModel
             val track = ProviderReviewSession.nativeTrack(entry)
             val index = native.indexOfFirst { it.sourceId == entry.recording.ref.id }
             val page = entry.pageUrl
-            ListItem(
-                headlineContent = { Text(entry.recording.title) },
-                supportingContent = { Text(entry.recording.artists.joinToString(", ").ifBlank { "Исполнитель не указан" }) },
-                trailingContent = {
-                    if (track != null && index >= 0) TextButton(onClick = { vm.playCatalog(native, index) }) { Text(if (provider == ProviderId.YOUTUBE) "Проверить и играть" else "Играть") }
-                    else if (page != null) TextButton(onClick = { uriHandler.openUri(page) }) { Text("Открыть") }
-                    else Text("Аудио недоступно")
-                }
-            )
+            if (track != null && index >= 0) {
+                val known by vm.knownTracks.collectAsStateWithLifecycle()
+                val current by vm.player.state.collectAsStateWithLifecycle()
+                val saved = known.firstOrNull { it.source == track.source && it.sourceId == track.sourceId }
+                TrackRow(
+                    track = saved ?: track,
+                    isCurrent = saved != null && current.mediaId == saved.id.toString(),
+                    menuItems = listOf(
+                        MenuAction(if (saved?.isFavorite == true) "Убрать из избранного" else "В избранное") {
+                            vm.withReviewCatalog(track) { vm.toggleFavorite(it) }
+                        },
+                        MenuAction("В плейлист…") { vm.withReviewCatalog(track, onAddToPlaylist) },
+                        MenuAction("Играть следующим") { vm.withReviewCatalog(track) { vm.player.playNext(it) } },
+                        MenuAction("Добавить в очередь") { vm.withReviewCatalog(track) { vm.player.enqueue(it) } }
+                    ),
+                    onClick = {
+                        // YouTube licensing is checked at resolve time; do not enqueue unrelated unchecked results.
+                        if (provider == ProviderId.YOUTUBE) vm.playCatalog(listOf(track), 0, query)
+                        else vm.playCatalog(native, index, query)
+                    }
+                )
+            } else {
+                ListItem(
+                    headlineContent = { Text(entry.recording.title) },
+                    supportingContent = { Text(entry.recording.artists.joinToString(", ").ifBlank { "Исполнитель не указан" }) },
+                    trailingContent = {
+                        if (page != null) TextButton(onClick = { uriHandler.openUri(page) }) { Text("Открыть") }
+                        else Text("Аудио недоступно")
+                    }
+                )
+            }
         }
     }
 }

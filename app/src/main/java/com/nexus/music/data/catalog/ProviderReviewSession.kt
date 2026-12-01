@@ -29,6 +29,13 @@ internal object ProviderReviewSession {
         it.yandexNativeGranted && it.yandexToken.isNotBlank()
     }
 
+    fun visibleSources(): List<String> = buildList {
+        addAll(listOf("local", "soundcloud", "moment"))
+        if (enabled && YouTubeExperiment.available) add("youtube")
+        if (canPlayYandex) add("yandex")
+        if (canPlayVk) add("vk")
+    }
+
     fun catalogs(config: ProviderReviewCredentials): List<MusicCatalog> = if (!enabled) emptyList() else buildList {
         add(YandexMusicCatalog(config.yandexToken.trim().takeIf { it.isNotEmpty() }))
         if (YouTubeExperiment.available) add(YouTubeExperiment.catalog())

@@ -70,7 +70,11 @@ fun SearchScreen(vm: AppViewModel) {
     var savedSource by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val source = savedSource.takeIf { it == "local" || it == "soundcloud" } ?: "all"
+    val providerReview = com.nexus.music.BuildConfig.APPLICATION_ID.endsWith(".providerreview")
+    val reviewSources = setOf("youtube", "yandex", "vk")
+    val source = savedSource.takeIf {
+        it == "local" || it == "soundcloud" || (providerReview && it in reviewSources)
+    } ?: "all"
     val localResults by vm.searchResults.collectAsStateWithLifecycle()
     val cloudResults by vm.soundCloudResults.collectAsStateWithLifecycle()
     val cloudLoading by vm.soundCloudLoading.collectAsStateWithLifecycle()
@@ -81,8 +85,7 @@ fun SearchScreen(vm: AppViewModel) {
     var pending by remember { mutableStateOf<TrackEntity?>(null) }
     var pendingSoundCloud by remember { mutableStateOf<SoundCloudTrack?>(null) }
 
-    val providerReview = com.nexus.music.BuildConfig.APPLICATION_ID.endsWith(".providerreview")
-    val providerResults = if (providerReview) providerReviewResults(query, source == "all") else null
+    val providerResults = if (providerReview) providerReviewResults(query, source == "all" || source in reviewSources) else null
     val latestQuery by androidx.compose.runtime.rememberUpdatedState(query)
     androidx.compose.runtime.DisposableEffect(vm) {
         onDispose { if (latestQuery.isNotBlank()) vm.rememberSearch(latestQuery) }
@@ -93,8 +96,8 @@ fun SearchScreen(vm: AppViewModel) {
     val queries by vm.queries.collectAsStateWithLifecycle()
     val opened by vm.searchTracks.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
-    val showLocal = if (glass) localEnabled else source == "all" || source == "local"
-    val showSoundCloud = if (glass) cloudEnabled else source == "all" || source == "soundcloud"
+    val showLocal = if (glass && !providerReview) localEnabled else source == "all" || source == "local"
+    val showSoundCloud = if (glass && !providerReview) cloudEnabled else source == "all" || source == "soundcloud"
 
     var artists by remember { mutableStateOf(emptyList<SoundCloudRepository.Artist>()) }
     var albums by remember { mutableStateOf(emptyList<SoundCloudRepository.Release>()) }
@@ -139,13 +142,18 @@ fun SearchScreen(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (glass) {
+            if (glass && !providerReview) {
                 SourceToggle(localEnabled, "На устройстве", R.drawable.glass_phone) { localEnabled = it }
                 SourceToggle(cloudEnabled, "SoundCloud", R.drawable.platform_soundcloud, logo = true) { cloudEnabled = it }
             } else {
             ExpressiveFilterChip(selected = source == "all", onClick = { savedSource = "all" }, label = { Text("Все") })
             ExpressiveFilterChip(selected = source == "local", onClick = { savedSource = "local" }, label = { Text("На устройстве") })
             ExpressiveFilterChip(selected = source == "soundcloud", onClick = { savedSource = "soundcloud" }, label = { Text("SoundCloud") })
+            if (providerReview) {
+                for ((key, name) in listOf("youtube" to "YouTube Music", "yandex" to "Яндекс Музыка", "vk" to "VK Музыка")) {
+                    ExpressiveFilterChip(selected = source == key, onClick = { savedSource = key }, label = { Text(name) })
+                }
+            }
             }
         }
 
@@ -177,9 +185,9 @@ fun SearchScreen(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth().weight(1f).testTag("search-results"),
             contentPadding = PaddingValues(bottom = LocalBottomBarPadding.current)
         ) {
-            if (providerReview && source == "all") {
+            if (providerReview && (source == "all" || source in reviewSources)) {
                 item { ProviderReviewConfiguration() }
-                if (query.isNotBlank() && providerResults != null) providerReviewRows(providerResults, vm)
+                if (query.isNotBlank() && providerResults != null) providerReviewRows(providerResults, vm, query, source) { pending = it }
             }
             if (query.isBlank()) {
                 if (glass) {
@@ -287,7 +295,7 @@ fun SearchScreen(vm: AppViewModel) {
                     itemsIndexed(localAlbums) { _, track -> TextButton(onClick = { vm.rememberSearch(query); vm.openAlbum(track) }) { Text(track.album) } }
                     itemsIndexed(albums) { _, album -> TextButton(onClick = { vm.rememberSearch(query); vm.openRelease(album) }) { Text(album.title) } }
                     if (albumError) item { Text("Поиск альбомов SoundCloud недоступен", Modifier.padding(horizontal = 16.dp)) }
-                    if (!showLocal && !showSoundCloud) item { EmptyHint("Выбери источник поиска") }
+                    if (!showLocal && !showSoundCloud && !providerReview) item { EmptyHint("Выбери источник поиска") }
                 }
             }
         }
