@@ -1,0 +1,29 @@
+name: Provider review APK
+on:
+  push:
+    branches: [provider-prototype]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+      - run: gradle --no-daemon --stacktrace -Pauvyx.providerReview testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: auvyx-provider-review
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

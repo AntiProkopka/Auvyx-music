@@ -166,7 +166,7 @@ internal class VkMusicCatalog(
 }
 
 /** YouTube Data API music-category search, not a direct YouTube Music audio client. */
-internal class YouTubeMusicCatalog(
+internal class YouTubeDataCatalog(
     private val apiKey: String,
     private val http: CatalogHttp = HttpsCatalogHttp
 ) : MusicCatalog {

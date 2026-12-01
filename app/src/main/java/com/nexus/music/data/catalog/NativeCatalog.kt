@@ -17,7 +17,8 @@ internal object NativeCatalog {
             sourceUrl = "https://music.youtube.com/watch?v=$id")
     }
 
-    fun resolve(item: MediaItem): MediaItem {
+    suspend fun resolve(item: MediaItem): MediaItem {
+        if (item.localConfiguration?.uri?.scheme == "auvyx-vk") return ProviderReviewSession.resolveVk(item)
         val spotify = item.localConfiguration?.uri?.scheme == "auvyx-spotify"
         val provider = if (spotify) "Spotify" else "YouTube Music"
         throw IOException("Этот трек из старой очереди. Открой его через вкладку $provider.")

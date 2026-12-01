@@ -88,7 +88,9 @@ data class PlaylistSummary(
 )
 
 internal val TrackEntity.hasEnabledSource: Boolean
-    get() = source == "local" || source == "soundcloud" || (source == "moment" &&
+    get() = source == "local" || source == "soundcloud" ||
+        (source == "vk" && com.nexus.music.data.catalog.ProviderReviewSession.canPlayVk &&
+            !sourceId.isNullOrBlank() && uri == "auvyx-vk://track/$sourceId") || (source == "moment" &&
         momentSourceId != null && momentStartMs != null && momentEndMs != null &&
         momentStartMs >= 0L && momentEndMs > momentStartMs &&
         durationMs == momentEndMs - momentStartMs && !momentAudioUri.isNullOrBlank())

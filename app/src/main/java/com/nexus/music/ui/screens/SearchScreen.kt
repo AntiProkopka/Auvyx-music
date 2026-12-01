@@ -81,6 +81,8 @@ fun SearchScreen(vm: AppViewModel) {
     var pending by remember { mutableStateOf<TrackEntity?>(null) }
     var pendingSoundCloud by remember { mutableStateOf<SoundCloudTrack?>(null) }
 
+    val providerReview = com.nexus.music.BuildConfig.APPLICATION_ID.endsWith(".providerreview")
+    val providerResults = if (providerReview) providerReviewResults(query, source == "all") else null
     val latestQuery by androidx.compose.runtime.rememberUpdatedState(query)
     androidx.compose.runtime.DisposableEffect(vm) {
         onDispose { if (latestQuery.isNotBlank()) vm.rememberSearch(latestQuery) }
@@ -175,6 +177,10 @@ fun SearchScreen(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth().weight(1f).testTag("search-results"),
             contentPadding = PaddingValues(bottom = LocalBottomBarPadding.current)
         ) {
+            if (providerReview && source == "all") {
+                item { ProviderReviewConfiguration() }
+                if (query.isNotBlank() && providerResults != null) providerReviewRows(providerResults, vm)
+            }
             if (query.isBlank()) {
                 if (glass) {
                     item { SearchHeading("Последние запросы") }
