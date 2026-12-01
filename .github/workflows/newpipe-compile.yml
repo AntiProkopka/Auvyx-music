@@ -4,6 +4,9 @@ on:
     branches: [provider-prototype]
     paths:
       - 'app/src/newpipeExperiment/**'
+      - 'app/src/noNewpipe/**'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
       - '.github/workflows/newpipe-compile.yml'
   workflow_dispatch:
 permissions:

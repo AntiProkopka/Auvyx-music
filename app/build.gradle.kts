@@ -38,7 +38,7 @@ android {
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
     }
 
-    sourceSets.getByName("main").java.srcDir(
+    sourceSets.getByName("main").kotlin.srcDir(
         if (newPipeExperiment) "src/newpipeExperiment/java" else "src/noNewpipe/java"
     )
 

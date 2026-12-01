@@ -12,7 +12,7 @@ dependencyResolutionManagement {
         mavenCentral()
         if (providers.gradleProperty("auvyx.newPipeExperiment").isPresent) {
             maven(url = "https://jitpack.io") {
-                content { includeGroupByRegex("com\\\\.github\\\\..*") }
+                content { includeGroup("com.github.TeamNewPipe"); includeGroupByRegex("com[.]github[.].*") }
             }
         }
     }
