@@ -23,6 +23,7 @@ internal fun ProviderReviewConfiguration() {
         var yandex by remember { mutableStateOf(initial.yandexToken) }
         var vk by remember { mutableStateOf(initial.vkToken) }
         var grant by remember { mutableStateOf(initial.vkNativeGranted) }
+        var yandexGrant by remember { mutableStateOf(initial.yandexNativeGranted) }
         AlertDialog(
             onDismissRequest = { open = false },
             title = { Text("Доступ к каталогам") },
@@ -36,11 +37,15 @@ internal fun ProviderReviewConfiguration() {
                         Checkbox(checked = grant, onCheckedChange = { grant = it })
                         Text("VK предоставил разрешение auvyx на полное нативное воспроизведение и обработку звука")
                     }
+                    Row {
+                        Checkbox(checked = yandexGrant, onCheckedChange = { yandexGrant = it })
+                        Text("Яндекс предоставил разрешение auvyx на полное нативное воспроизведение и обработку звука")
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    ProviderReviewSession.credentials.value = ProviderReviewCredentials(youtube.trim(), yandex.trim(), vk.trim(), grant)
+                    ProviderReviewSession.credentials.value = ProviderReviewCredentials(youtube.trim(), yandex.trim(), vk.trim(), grant, yandexGrant)
                     open = false
                 }) { Text("Применить") }
             },
@@ -73,10 +78,10 @@ internal fun LazyListScope.providerReviewRows(rows: ReviewRows, vm: AppViewModel
         if (provider in result.failed) item { Text("Источник отклонил запрос или недоступен", Modifier.padding(horizontal = 16.dp)) }
         else if (provider !in result.tracks) item { Text("Не настроен доступ к каталогу", Modifier.padding(horizontal = 16.dp)) }
         val entries = result.tracks[provider].orEmpty()
-        val native = entries.mapNotNull(ProviderReviewSession::vkTrack)
+        val native = entries.distinctBy { it.recording.ref.id }.mapNotNull(ProviderReviewSession::nativeTrack)
         items(entries.distinctBy { it.recording.ref.id }, key = { "review-${provider.name}-${it.recording.ref.id}" }) { entry ->
             val uriHandler = LocalUriHandler.current
-            val track = ProviderReviewSession.vkTrack(entry)
+            val track = ProviderReviewSession.nativeTrack(entry)
             val index = native.indexOfFirst { it.sourceId == entry.recording.ref.id }
             val page = entry.pageUrl
             ListItem(

@@ -55,6 +55,6 @@ internal class CatalogMediaSource(private val item: MediaItem, private val facto
 
 internal class CatalogMediaFactory(private val base: MediaSource.Factory) : MediaSource.Factory by base {
     override fun createMediaSource(item: MediaItem): MediaSource =
-        if (item.localConfiguration?.uri?.scheme in setOf("auvyx-spotify", "auvyx-yt", "auvyx-vk")) CatalogMediaSource(item, base)
+        if (item.localConfiguration?.uri?.scheme in setOf("auvyx-spotify", "auvyx-yt", "auvyx-vk", "auvyx-yandex")) CatalogMediaSource(item, base)
         else base.createMediaSource(item)
 }

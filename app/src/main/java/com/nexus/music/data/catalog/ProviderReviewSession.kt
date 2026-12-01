@@ -14,7 +14,8 @@ internal class ProviderReviewCredentials(
     val youtubeKey: String = "",
     val yandexToken: String = "",
     val vkToken: String = "",
-    val vkNativeGranted: Boolean = false
+    val vkNativeGranted: Boolean = false,
+    val yandexNativeGranted: Boolean = false
 )
 
 internal object ProviderReviewSession {
@@ -22,6 +23,10 @@ internal object ProviderReviewSession {
     private val enabled get() = BuildConfig.APPLICATION_ID.endsWith(".providerreview")
     val canPlayVk: Boolean get() = enabled && credentials.value.let {
         it.vkNativeGranted && it.vkToken.isNotBlank()
+    }
+
+    val canPlayYandex: Boolean get() = enabled && credentials.value.let {
+        it.yandexNativeGranted && it.yandexToken.isNotBlank()
     }
 
     fun catalogs(config: ProviderReviewCredentials): List<MusicCatalog> = if (!enabled) emptyList() else buildList {
@@ -41,6 +46,36 @@ internal object ProviderReviewSession {
             addedAt = System.currentTimeMillis(), artworkUri = entry.artwork,
             source = "vk", sourceId = record.ref.id
         )
+    }
+
+    fun nativeTrack(entry: MusicCatalogEntry): TrackEntity? {
+        val record = entry.recording
+        if (record.ref.provider == ProviderId.VK) return vkTrack(entry)
+        if (!canPlayYandex || record.ref.provider != ProviderId.YANDEX ||
+            !Regex("[0-9]+").matches(record.ref.id) || record.durationMs <= 0) return null
+        return TrackEntity(
+            uri = "auvyx-yandex://track/${record.ref.id}",
+            title = record.title, artist = record.artists.joinToString(", "),
+            album = entry.album, durationMs = record.durationMs,
+            addedAt = System.currentTimeMillis(), artworkUri = entry.artwork,
+            source = "yandex", sourceId = record.ref.id
+        )
+    }
+
+    suspend fun resolveYandex(item: MediaItem): MediaItem {
+        val config = credentials.value
+        if (!enabled || !config.yandexNativeGranted || config.yandexToken.isBlank())
+            throw IOException("Нет разрешённого доступа к аудио Яндекса")
+        val id = item.localConfiguration?.uri?.lastPathSegment.orEmpty()
+        if (!Regex("[0-9]+").matches(id)) throw IOException("Некорректный трек Яндекса")
+        val response = HttpsCatalogHttp.request(
+            "https://api.music.yandex.net/tracks/$id/download-info",
+            "OAuth ${config.yandexToken.trim()}", null
+        )
+        if (credentials.value !== config) throw IOException("Сессия Яндекса изменилась")
+        val stream = AuthorizedYandexStream.select(response)
+            ?: throw IOException("Яндекс не предоставил прямой URL полной записи")
+        return item.buildUpon().setUri(Uri.parse(stream.url)).setMimeType(stream.mimeType).build()
     }
 
     suspend fun resolveVk(item: MediaItem): MediaItem {
