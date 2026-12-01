@@ -21,6 +21,14 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - run: gradle --no-daemon --stacktrace -Pauvyx.providerReview testDebugUnitTest assembleDebug
+      - name: Save unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: provider-review-tests
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: auvyx-provider-review

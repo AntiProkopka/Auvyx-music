@@ -6,8 +6,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = android.app.Application::class)
 class QueueMemoryTest {
     @Test fun snapshotRoundTripKeepsDuplicatesAndPosition() {
         val original = QueueSnapshot(listOf(1, 2, 1, 3), 2, 1400, true, Player.REPEAT_MODE_ALL, true)
