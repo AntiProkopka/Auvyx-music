@@ -117,7 +117,12 @@ class ThemeNavigationTest {
         val dock = compose.onNodeWithTag("bottom-dock").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue("Search must draw behind the dock", results.bottom >= dock.bottom && results.top < dock.top)
         compose.onNodeWithText("Spotify").assertDoesNotExist()
-        compose.onNodeWithText("YouTube Music").assertDoesNotExist()
+        val reviewSources = listOf("YouTube Music", "Яндекс Музыка", "VK Музыка")
+        val providerReview = BuildConfig.APPLICATION_ID.endsWith(".providerreview")
+        reviewSources.forEach { label ->
+            val node = compose.onNodeWithText(label)
+            if (providerReview) node.assertExists() else node.assertDoesNotExist()
+        }
         compose.onNodeWithTag("nav-library").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.onNodeWithText("Офлайн").assertExists()
         compose.onNodeWithText("Каталоги").assertDoesNotExist()
