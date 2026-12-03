@@ -15,7 +15,8 @@ import androidx.media3.session.SessionToken
 import com.nexus.music.data.db.HistoryEntity
 import com.nexus.music.data.db.NexusDatabase
 import com.nexus.music.data.db.QueueEntity
-import com.nexus.music.data.db.hasEnabledSource
+import com.nexus.music.data.db.hasPlayableSource
+import com.nexus.music.data.catalog.YOUTUBE_PLAYBACK_UNAVAILABLE
 import com.nexus.music.data.db.TrackEntity
 import com.nexus.music.data.db.displayMetadata
 import com.nexus.music.data.settings.SettingsStore
@@ -236,7 +237,7 @@ class PlayerController internal constructor(
                 queueStorage.withLock {
                     val snapshot = settings.temporaryQueue.first() ?: return@withLock
                     val tracks = snapshot.ids.distinct().chunked(500)
-                        .flatMap { db.trackDao().getByIds(it) }.filter { it.hasEnabledSource }.associateBy { it.id }
+                        .flatMap { db.trackDao().getByIds(it) }.filter { it.hasPlayableSource }.associateBy { it.id }
                     val restored = snapshot.available(tracks.keys)
                     if (restored == null) {
                         _errors.tryEmit("Прежние треки больше недоступны; временная очередь сохранена")
@@ -295,7 +296,7 @@ class PlayerController internal constructor(
     }
 
     internal fun previewDiscovery(track: TrackEntity) = withController { c ->
-        if (!discovering || !track.hasEnabledSource || track.durationMs <= 0) return@withController
+        if (!discovering || !track.hasPlayableSource || track.durationMs <= 0) return@withController
         discoveryPreviewStarted = true
         c.pause()
         clearPlaybackOverrides()
@@ -346,7 +347,8 @@ class PlayerController internal constructor(
     private fun playCollection(tracks: List<TrackEntity>, startIndex: Int, shuffle: Boolean,
         repeatMode: Int?, scene: SoundSettings?) {
         val selected = tracks.getOrNull(startIndex.coerceIn(0, tracks.lastIndex.coerceAtLeast(0))) ?: return
-        val available = tracks.filter { it.hasEnabledSource }
+        if (!shuffle && selected.source == "youtube" && !canPlay(selected)) return
+        val available = tracks.filter { it.hasPlayableSource }
         if (available.isEmpty()) return
         withController { c ->
             clearPlaybackOverrides()
@@ -376,7 +378,7 @@ class PlayerController internal constructor(
     }
 
     private fun playTrackVariant(track: TrackEntity, overrides: SoundOverrides?, forceOriginal: Boolean = false) {
-        if (!track.hasEnabledSource) return
+        if (!canPlay(track)) return
         withController { controller ->
             val id = track.id.toString()
             val changingTrack = controller.currentMediaItem?.mediaId != id
@@ -440,7 +442,7 @@ class PlayerController internal constructor(
     fun previous() = withController { clearPlaybackOverrides(); it.seekToPrevious() }
 
     internal fun playMoment(track: TrackEntity, moment: com.nexus.music.data.db.TrackMoment, loop: Boolean) {
-        if (!track.hasEnabledSource || track.id != moment.trackId) return
+        if (!track.hasPlayableSource || track.id != moment.trackId) return
         withController { c ->
             repeatSession.cancel()
             soundProfiles.selectVariant(null, null)
@@ -462,7 +464,7 @@ class PlayerController internal constructor(
     }
 
     internal fun previewRange(track: TrackEntity, id: String, start: Long, end: Long) {
-        if (end <= start) return
+        if (end <= start || !canPlay(track)) return
         repeatSession.cancel()
         val clip = com.nexus.music.data.db.TrackMoment(id, track.id, start, end, "")
         rangePreview.value = clip
@@ -538,26 +540,35 @@ class PlayerController internal constructor(
         }
     }
 
-    fun enqueue(track: TrackEntity) = withController { c ->
-        if (!track.hasEnabledSource) return@withController
-        val wasEmpty = c.mediaItemCount == 0
-        c.addMediaItem(toMediaItem(track))
-        if (wasEmpty) {
-            c.prepare()
-            c.play()
+    fun enqueue(track: TrackEntity) {
+        if (!canPlay(track)) return
+        withController { c ->
+            val wasEmpty = c.mediaItemCount == 0
+            c.addMediaItem(toMediaItem(track))
+            if (wasEmpty) {
+                c.prepare()
+                c.play()
+            }
         }
     }
 
-    fun playNext(track: TrackEntity) = withController { c ->
-        if (!track.hasEnabledSource) return@withController
-        if (c.mediaItemCount == 0) {
-            c.setMediaItem(toMediaItem(track))
-            c.prepare()
-            c.play()
-        } else {
-            val insertAt = (c.currentMediaItemIndex + 1).coerceIn(0, c.mediaItemCount)
-            c.addMediaItem(insertAt, toMediaItem(track))
+    fun playNext(track: TrackEntity) {
+        if (!canPlay(track)) return
+        withController { c ->
+            if (c.mediaItemCount == 0) {
+                c.setMediaItem(toMediaItem(track))
+                c.prepare()
+                c.play()
+            } else {
+                val insertAt = (c.currentMediaItemIndex + 1).coerceIn(0, c.mediaItemCount)
+                c.addMediaItem(insertAt, toMediaItem(track))
+            }
         }
+    }
+
+    private fun canPlay(track: TrackEntity): Boolean {
+        if (track.source == "youtube") _errors.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
+        return track.hasPlayableSource
     }
 
     fun moveQueueItem(from: Int, to: Int) = withController { controller ->
@@ -571,7 +582,7 @@ class PlayerController internal constructor(
     }
 
     internal fun refreshTrackMetadata(track: TrackEntity) = withController { c ->
-        if (!track.hasEnabledSource || !c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return@withController
+        if (!track.hasPlayableSource || !c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return@withController
         val updated = toMediaItem(track)
         for (index in 0 until c.mediaItemCount) {
             val old = c.getMediaItemAt(index)
@@ -584,7 +595,7 @@ class PlayerController internal constructor(
     }
 
     internal fun applyReplacement(track: TrackEntity, retry: Boolean) = withController { c ->
-        if (!track.hasEnabledSource || !c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return@withController
+        if (!track.hasPlayableSource || !c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return@withController
         val updated = toMediaItem(track)
         val current = c.currentMediaItem?.mediaId == updated.mediaId
         val resume = current && c.playWhenReady
@@ -663,7 +674,7 @@ class PlayerController internal constructor(
         if (saved.isEmpty()) return
         val byId = saved.map { it.trackId }.distinct().chunked(500).flatMap { db.trackDao().getByIds(it) }.associateBy { it.id }
         val available = saved.mapNotNull { entry ->
-            byId[entry.trackId]?.takeIf { it.hasEnabledSource }?.let { entry.position to it }
+            byId[entry.trackId]?.takeIf { it.hasPlayableSource }?.let { entry.position to it }
         }
         if (available.isEmpty()) return
         val savedIndex = settings.queueIndex.first().coerceAtLeast(0)

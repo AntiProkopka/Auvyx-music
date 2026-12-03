@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.nexus.music.data.catalog.isYouTubeVideoId
 
 @Entity(
     tableName = "tracks",
@@ -88,6 +89,9 @@ data class PlaylistSummary(
 )
 
 internal val TrackEntity.hasEnabledSource: Boolean
+    get() = (source == "youtube" && isYouTubeVideoId(sourceId)) || hasPlayableSource
+
+internal val TrackEntity.hasPlayableSource: Boolean
     get() = source == "local" || source == "soundcloud" || (source == "moment" &&
         momentSourceId != null && momentStartMs != null && momentEndMs != null &&
         momentStartMs >= 0L && momentEndMs > momentStartMs &&

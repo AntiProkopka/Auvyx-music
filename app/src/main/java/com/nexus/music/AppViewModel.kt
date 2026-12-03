@@ -19,6 +19,7 @@ import com.nexus.music.data.db.PlaylistEntity
 import com.nexus.music.data.db.PlaylistSummary
 import com.nexus.music.data.db.PlaylistTrackEntity
 import com.nexus.music.data.db.hasEnabledSource
+import com.nexus.music.data.db.hasPlayableSource
 import com.nexus.music.data.db.displayMetadata
 import com.nexus.music.data.db.artistKey
 import com.nexus.music.data.db.localArtistKey
@@ -53,6 +54,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import com.nexus.music.data.backup.LibraryExport
+import com.nexus.music.data.catalog.NativeCatalog
+import com.nexus.music.data.catalog.YouTubeVideo
+import com.nexus.music.data.catalog.YOUTUBE_PLAYBACK_UNAVAILABLE
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -122,7 +126,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun startSchedule(row: com.nexus.music.data.db.SoundSchedule) = saveTrackTools {
         row.validate()
-        val tracks = playlistTracks(row.playlistId).first()
+        val tracks = playlistTracks(row.playlistId).first().filter { it.hasPlayableSource }
         require(tracks.isNotEmpty()) { "В сценарии нет доступных композиций" }
         val scene = com.nexus.music.playback.decodeSound(org.json.JSONObject(row.sound))
         player.playScenario(tracks, row.shuffle, row.repeatMode, scene)
@@ -476,14 +480,51 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return saved
     }
 
-    fun withCatalog(track: TrackEntity, action: (TrackEntity) -> Unit) {
+    private fun withCatalog(video: YouTubeVideo, action: suspend (TrackEntity) -> Unit) {
         viewModelScope.launch {
-            runCatching { action(ensureCatalog(track)) }.onFailure { messages.tryEmit("Не удалось сохранить трек") }
+            try {
+                db.withTransaction { action(NativeCatalog.persistYouTube(db, video)) }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                messages.tryEmit("Не удалось сохранить видео YouTube")
+            }
         }
+    }
+
+    internal fun saveYouTubeVideo(video: YouTubeVideo) = withCatalog(video) {
+        messages.tryEmit("Видео добавлено в медиатеку")
+    }
+
+    internal fun toggleYouTubeFavorite(video: YouTubeVideo) = withCatalog(video) { saved ->
+        db.trackDao().toggleFavorite(saved.id)
+        messages.tryEmit(if (saved.isFavorite) "Убрано из избранного" else "Добавлено в избранное")
+    }
+
+    internal fun addYouTubeToPlaylist(playlistId: Long, video: YouTubeVideo) = withCatalog(video) { saved ->
+        addSavedTrackToPlaylist(playlistId, saved.id)
+    }
+
+    internal fun createPlaylistWithYouTubeVideo(name: String, video: YouTubeVideo) = withCatalog(video) { saved ->
+        createPlaylistAndLink(name, saved.id)
+        messages.tryEmit("Плейлист «$name» создан")
+    }
+
+    internal suspend fun findYouTubeLyrics(video: YouTubeVideo): String? {
+        val id = db.trackDao().getBySourceId("youtube", video.videoId)?.id?.toString()
+        if (id == null) return NativeCatalog.findYouTubeLyrics(video)
+        settings.lyrics(id).first().takeIf(String::isNotBlank)?.let { return it }
+        val lyrics = NativeCatalog.findYouTubeLyrics(video) ?: return null
+        settings.saveLyricsIfMissing(id, lyrics)
+        return settings.lyrics(id).first()
     }
 
     private var catalogQueueJob: Job? = null
     fun playCatalog(tracks: List<TrackEntity>, index: Int) {
+        if (tracks.getOrNull(index)?.source == "youtube") {
+            messages.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
+            return
+        }
         requestedTrack?.cancel()
         catalogQueueJob?.cancel()
         catalogQueueJob = viewModelScope.launch {
@@ -495,12 +536,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var requestedTrack: Job? = null
 
     internal fun playCollection(tracks: List<TrackEntity>, index: Int, shuffle: Boolean = false) {
+        if (!shuffle && tracks.getOrNull(index)?.source == "youtube") {
+            messages.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
+            return
+        }
         requestedTrack?.cancel()
         catalogQueueJob?.cancel()
         player.playTracks(tracks, index, shuffle)
     }
 
     fun playTrack(track: TrackEntity) {
+        if (track.source == "youtube") {
+            messages.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
+            return
+        }
         catalogQueueJob?.cancel()
         requestedTrack?.cancel()
         player.playTrack(track)

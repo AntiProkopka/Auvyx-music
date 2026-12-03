@@ -18,6 +18,16 @@ require(spotifyClientId.isEmpty() || spotifyClientId.matches(Regex("[a-fA-F0-9]{
     "AUVYX_SPOTIFY_CLIENT_ID must be the public Client ID of AUVYX's Spotify application."
 }
 
+val providerReview = providers.gradleProperty("auvyx.providerReview").isPresent
+val youtubeApiKey = if (providerReview) {
+    providers.gradleProperty("auvyx.youtubeApiKey")
+        .orElse(providers.environmentVariable("AUVYX_YOUTUBE_API_KEY"))
+        .getOrElse("").trim()
+} else ""
+require(youtubeApiKey.isEmpty() || youtubeApiKey.matches(Regex("[A-Za-z0-9_-]+"))) {
+    "AUVYX_YOUTUBE_API_KEY must be an owner-provided YouTube Data API key."
+}
+
 android {
     namespace = "com.nexus.music"
     compileSdk {
@@ -31,10 +41,10 @@ android {
         versionCode = 20
         versionName = "Alpha 2.1"
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
+        buildConfigField("String", "YOUTUBE_API_KEY", "\"\"")
     }
 
     val libraryTest = providers.gradleProperty("auvyx.libraryTest").isPresent
-    val providerReview = providers.gradleProperty("auvyx.providerReview").isPresent
 
     signingConfigs {
         create("stableCi") {
@@ -47,6 +57,9 @@ android {
 
     buildTypes {
         debug {
+            if (providerReview && !libraryTest) {
+                buildConfigField("String", "YOUTUBE_API_KEY", "\"$youtubeApiKey\"")
+            }
             applicationIdSuffix = when {
                 libraryTest -> ".librarytest"
                 providerReview -> ".providerreview"

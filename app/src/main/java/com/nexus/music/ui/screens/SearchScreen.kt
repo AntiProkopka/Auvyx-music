@@ -54,10 +54,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.music.AppViewModel
 import com.nexus.music.ui.LocalBottomBarPadding
 import com.nexus.music.data.db.TrackEntity
+import com.nexus.music.data.catalog.YouTubeVideo
 import com.nexus.music.data.soundcloud.SoundCloudTrack
 import com.nexus.music.ui.components.AddSoundCloudToPlaylistDialog
 import com.nexus.music.ui.components.AddToPlaylistDialog
 import com.nexus.music.ui.components.EmptyHint
+import com.nexus.music.ui.components.PlaylistPickerDialog
 import com.nexus.music.ui.components.SoundCloudTrackRow
 import com.nexus.music.ui.components.TrackRow
 import com.nexus.music.ui.components.trackMenu
@@ -70,7 +72,7 @@ fun SearchScreen(vm: AppViewModel) {
     var savedSource by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val source = savedSource.takeIf { it == "local" || it == "soundcloud" } ?: "all"
+    val source = savedSource.takeIf { it in setOf("local", "soundcloud", "youtube") } ?: "all"
     val localResults by vm.searchResults.collectAsStateWithLifecycle()
     val cloudResults by vm.soundCloudResults.collectAsStateWithLifecycle()
     val cloudLoading by vm.soundCloudLoading.collectAsStateWithLifecycle()
@@ -80,6 +82,8 @@ fun SearchScreen(vm: AppViewModel) {
     val current by vm.player.state.collectAsStateWithLifecycle()
     var pending by remember { mutableStateOf<TrackEntity?>(null) }
     var pendingSoundCloud by remember { mutableStateOf<SoundCloudTrack?>(null) }
+    var pendingYouTube by remember { mutableStateOf<YouTubeVideo?>(null) }
+    var selectedYouTube by remember { mutableStateOf<YouTubeVideo?>(null) }
 
     val latestQuery by androidx.compose.runtime.rememberUpdatedState(query)
     androidx.compose.runtime.DisposableEffect(vm) {
@@ -88,11 +92,20 @@ fun SearchScreen(vm: AppViewModel) {
     val glass = isGlass
     var localEnabled by rememberSaveable { mutableStateOf(true) }
     var cloudEnabled by rememberSaveable { mutableStateOf(true) }
+    var youtubeEnabled by rememberSaveable { mutableStateOf(false) }
     val queries by vm.queries.collectAsStateWithLifecycle()
     val opened by vm.searchTracks.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val showLocal = if (glass) localEnabled else source == "all" || source == "local"
     val showSoundCloud = if (glass) cloudEnabled else source == "all" || source == "soundcloud"
+    val showYouTube = if (glass) youtubeEnabled else source == "youtube"
+    val youtube = if (showYouTube && query.isNotBlank()) rememberYouTubeResults(query.trim()) else null
+    val savedYouTube = remember(knownTracks) {
+        knownTracks.filter { it.source == "youtube" }.mapNotNull { it.sourceId }.toSet()
+    }
+    val favoriteYouTube = remember(favorites) {
+        favorites.filter { it.source == "youtube" }.mapNotNull { it.sourceId }.toSet()
+    }
 
     var artists by remember { mutableStateOf(emptyList<SoundCloudRepository.Artist>()) }
     var albums by remember { mutableStateOf(emptyList<SoundCloudRepository.Release>()) }
@@ -140,10 +153,12 @@ fun SearchScreen(vm: AppViewModel) {
             if (glass) {
                 SourceToggle(localEnabled, "На устройстве", R.drawable.glass_phone) { localEnabled = it }
                 SourceToggle(cloudEnabled, "SoundCloud", R.drawable.platform_soundcloud, logo = true) { cloudEnabled = it }
+                ExpressiveFilterChip(selected = youtubeEnabled, onClick = { youtubeEnabled = !youtubeEnabled }, label = { Text("YouTube") })
             } else {
             ExpressiveFilterChip(selected = source == "all", onClick = { savedSource = "all" }, label = { Text("Все") })
             ExpressiveFilterChip(selected = source == "local", onClick = { savedSource = "local" }, label = { Text("На устройстве") })
             ExpressiveFilterChip(selected = source == "soundcloud", onClick = { savedSource = "soundcloud" }, label = { Text("SoundCloud") })
+            ExpressiveFilterChip(selected = showYouTube, onClick = { savedSource = "youtube" }, label = { Text("YouTube") })
             }
         }
 
@@ -266,6 +281,13 @@ fun SearchScreen(vm: AppViewModel) {
                         }
                     }
                 }
+                if (youtube != null) {
+                    youTubeRows(youtube.first, youtube.second, savedYouTube, favoriteYouTube,
+                        onDetails = { selectedYouTube = it },
+                        onSave = vm::saveYouTubeVideo,
+                        onFavorite = vm::toggleYouTubeFavorite,
+                        onPlaylist = { pendingYouTube = it })
+                }
                 if (glass) {
                     val localArtists = if (showLocal) localResults.filter { it.artist.contains(query.trim(), true) }.distinctBy { it.artist.lowercase() } else emptyList()
                     val localAlbums = if (showLocal) localResults.filter { it.album.contains(query.trim(), true) && AppViewModel.AlbumTarget.from(it) != null }
@@ -281,7 +303,7 @@ fun SearchScreen(vm: AppViewModel) {
                     itemsIndexed(localAlbums) { _, track -> TextButton(onClick = { vm.rememberSearch(query); vm.openAlbum(track) }) { Text(track.album) } }
                     itemsIndexed(albums) { _, album -> TextButton(onClick = { vm.rememberSearch(query); vm.openRelease(album) }) { Text(album.title) } }
                     if (albumError) item { Text("Поиск альбомов SoundCloud недоступен", Modifier.padding(horizontal = 16.dp)) }
-                    if (!showLocal && !showSoundCloud) item { EmptyHint("Выбери источник поиска") }
+                    if (!showLocal && !showSoundCloud && !showYouTube) item { EmptyHint("Выбери источник поиска") }
                 }
             }
         }
@@ -290,6 +312,18 @@ fun SearchScreen(vm: AppViewModel) {
     pending?.let { track -> AddToPlaylistDialog(vm, track) { pending = null } }
     pendingSoundCloud?.let { track ->
         AddSoundCloudToPlaylistDialog(vm, track) { pendingSoundCloud = null }
+    }
+    pendingYouTube?.let { video ->
+        val playlists by vm.playlists.collectAsStateWithLifecycle()
+        PlaylistPickerDialog(
+            playlists = playlists,
+            onPick = { vm.addYouTubeToPlaylist(it, video); pendingYouTube = null },
+            onCreate = { vm.createPlaylistWithYouTubeVideo(it, video); pendingYouTube = null },
+            onDismiss = { pendingYouTube = null }
+        )
+    }
+    selectedYouTube?.let { video ->
+        YouTubeVideoDetails(video, vm::findYouTubeLyrics) { selectedYouTube = null }
     }
 }
 
