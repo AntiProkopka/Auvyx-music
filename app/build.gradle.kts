@@ -19,14 +19,6 @@ require(spotifyClientId.isEmpty() || spotifyClientId.matches(Regex("[a-fA-F0-9]{
 }
 
 val providerReview = providers.gradleProperty("auvyx.providerReview").isPresent
-val youtubeApiKey = if (providerReview) {
-    providers.gradleProperty("auvyx.youtubeApiKey")
-        .orElse(providers.environmentVariable("AUVYX_YOUTUBE_API_KEY"))
-        .getOrElse("").trim()
-} else ""
-require(youtubeApiKey.isEmpty() || youtubeApiKey.matches(Regex("[A-Za-z0-9_-]+"))) {
-    "AUVYX_YOUTUBE_API_KEY must be an owner-provided YouTube Data API key."
-}
 
 android {
     namespace = "com.nexus.music"
@@ -41,7 +33,6 @@ android {
         versionCode = 20
         versionName = "Alpha 2.1"
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
-        buildConfigField("String", "YOUTUBE_API_KEY", "\"\"")
     }
 
     val libraryTest = providers.gradleProperty("auvyx.libraryTest").isPresent
@@ -57,9 +48,6 @@ android {
 
     buildTypes {
         debug {
-            if (providerReview && !libraryTest) {
-                buildConfigField("String", "YOUTUBE_API_KEY", "\"$youtubeApiKey\"")
-            }
             applicationIdSuffix = when {
                 libraryTest -> ".librarytest"
                 providerReview -> ".providerreview"
@@ -132,6 +120,9 @@ dependencies {
     implementation("androidx.media3:media3-common:1.4.1")
 
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // YouTube Music search and stream extraction. GPL-3.0; see docs/YOUTUBE.md.
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.8.1")

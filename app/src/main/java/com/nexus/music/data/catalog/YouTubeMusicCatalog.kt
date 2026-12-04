@@ -1,17 +1,16 @@
 package com.nexus.music.data.catalog
 
-import android.net.Uri
-import com.nexus.music.BuildConfig
+import com.nexus.music.data.youtube.YouTubeStreams
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.time.Duration
-import java.time.format.DateTimeParseException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-
-internal enum class CatalogKind { Songs }
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
 
 internal data class YouTubeVideo(
     val videoId: String,
@@ -21,7 +20,9 @@ internal data class YouTubeVideo(
     val artwork: String?
 ) {
     init {
-        require(isYouTubeVideoId(videoId) && title.isNotBlank() && durationMs > 0)
+        // A missing duration is tolerated: the catalogue does not always report one, and the
+        // player learns the real value from the stream. The album stays empty by contract.
+        require(isYouTubeVideoId(videoId) && title.isNotBlank() && durationMs >= 0)
     }
 }
 
@@ -29,98 +30,86 @@ internal data class YouTubeVideoPage(val videos: List<YouTubeVideo>, val nextPag
 
 private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
 
-internal fun isYouTubeVideoId(id: String?) = id != null && videoIdPattern.matches(id)
+internal fun isYouTubeVideoId(id: String?): Boolean = id != null && videoIdPattern.matches(id)
 
+/**
+ * YouTube Music catalogue backed by NewPipeExtractor, using the `music_songs` content filter so
+ * results come from the real YouTube Music catalogue rather than generic YouTube videos.
+ *
+ * This replaces the previous YouTube Data API client: it needs no owner-provided API key, and it
+ * is the same backend the verified prototype used, so search and playback share one source.
+ */
 internal object YouTubeMusicCatalog {
-    private val api = YouTubeDataApi(BuildConfig.YOUTUBE_API_KEY)
-    val isConfigured: Boolean get() = api.isConfigured
 
-    suspend fun searchVideos(query: String, pageToken: String? = null) =
-        withContext(Dispatchers.IO) { api.searchVideos(query, pageToken) }
+    private const val MUSIC_SONGS = "music_songs"
+    private const val MAX_REMEMBERED_PAGES = 64
 
-    // The legacy, currently unused catalog view also reads from the official API.
-    suspend fun search(query: String, kind: CatalogKind) = when (kind) {
-        CatalogKind.Songs -> searchVideos(query).videos
+    /**
+     * NewPipe's [Page] is a plain data object; instead of serialising it we keep it in memory and
+     * hand the UI an opaque token. Search state is ephemeral, so nothing is persisted.
+     */
+    private val pages = ConcurrentHashMap<String, Page>()
+
+    val isConfigured: Boolean get() = true
+
+    suspend fun searchVideos(query: String, pageToken: String? = null): YouTubeVideoPage =
+        withContext(Dispatchers.IO) {
+            YouTubeStreams.prepare()
+            val service = ServiceList.YouTube
+            val handler = service.searchQHFactory.fromQuery(query.trim(), listOf(MUSIC_SONGS), "")
+
+            val items: List<InfoItem>
+            val nextPage: Page?
+            if (pageToken == null) {
+                val info = SearchInfo.getInfo(service, handler)
+                items = info.relatedItems.orEmpty()
+                nextPage = info.nextPage
+            } else {
+                val page = pages[pageToken] ?: throw IOException("Страница поиска устарела")
+                val more = SearchInfo.getMoreItems(service, handler, page)
+                items = more.items.orEmpty()
+                nextPage = more.nextPage
+            }
+
+            val videos = items.mapNotNull(::toVideo)
+            YouTubeVideoPage(videos, nextPage?.let(::remember))
+        }
+
+    private fun remember(page: Page): String {
+        if (pages.size >= MAX_REMEMBERED_PAGES) pages.clear()
+        val token = UUID.randomUUID().toString()
+        pages[token] = page
+        return token
     }
-}
 
-internal class YouTubeDataApi(
-    private val key: String,
-    private val get: (Uri) -> JSONObject = ::getYouTubeJson
-) {
-    val isConfigured: Boolean get() = key.isNotBlank()
-
-    fun searchVideos(query: String, pageToken: String? = null): YouTubeVideoPage {
-        if (!isConfigured) throw IOException("Поиск YouTube недоступен")
-        val search = request(
-            "search", "part" to "id", "type" to "video", "videoCategoryId" to MUSIC_CATEGORY,
-            "maxResults" to "25", "q" to query.trim(), "pageToken" to pageToken
+    private fun toVideo(item: InfoItem): YouTubeVideo? {
+        val stream = item as? StreamInfoItem ?: return null
+        val videoId = videoIdOf(stream.url) ?: return null
+        val title = stream.name?.trim().orEmpty()
+        if (title.isEmpty()) return null
+        val artwork = stream.thumbnails.orEmpty()
+            .lastOrNull { it.url.startsWith("https://") }?.url
+        return YouTubeVideo(
+            videoId = videoId,
+            title = title,
+            channelTitle = stream.uploaderName?.trim().orEmpty(),
+            durationMs = (stream.duration * 1000L).coerceAtLeast(0L),
+            artwork = artwork
         )
-        val ids = search.items().mapNotNull { item ->
-            item.optJSONObject("id")?.text("videoId")?.takeIf(::isYouTubeVideoId)
-        }.distinct()
-        val next = search.text("nextPageToken")
-        if (ids.isEmpty()) return YouTubeVideoPage(emptyList(), next)
-
-        val byId = request("videos", "part" to "snippet,contentDetails", "id" to ids.joinToString(","))
-            .items().mapNotNull(::parseVideo).associateBy(YouTubeVideo::videoId)
-        return YouTubeVideoPage(ids.mapNotNull(byId::get), next)
     }
 
-    private fun request(path: String, vararg params: Pair<String, String?>): JSONObject {
-        val uri = Uri.Builder().scheme("https").authority("www.googleapis.com")
-            .appendPath("youtube").appendPath("v3").appendPath(path)
-        for ((name, value) in params) {
-            if (value != null) uri.appendQueryParameter(name, value)
+    /** Accepts both youtube.com and music.youtube.com watch URLs. */
+    internal fun videoIdOf(url: String?): String? {
+        if (url == null) return null
+        val start = url.indexOf("v=")
+        if (start >= 0) {
+            val rest = url.substring(start + 2)
+            val end = rest.indexOf('&')
+            val id = if (end >= 0) rest.substring(0, end) else rest
+            return id.takeIf(::isYouTubeVideoId)
         }
-        return get(uri.appendQueryParameter("key", key).build())
-    }
-
-    private fun parseVideo(item: JSONObject): YouTubeVideo? {
-        val id = item.text("id")?.takeIf(::isYouTubeVideoId) ?: return null
-        val snippet = item.optJSONObject("snippet") ?: return null
-        if (snippet.text("categoryId") != MUSIC_CATEGORY ||
-            snippet.text("liveBroadcastContent") in setOf("live", "upcoming")) return null
-        val title = snippet.text("title") ?: return null
-        val duration = item.optJSONObject("contentDetails")?.text("duration") ?: return null
-        val durationMs = try {
-            Duration.parse(duration).toMillis()
-        } catch (_: DateTimeParseException) {
-            return null
-        } catch (_: ArithmeticException) {
-            return null
-        }
-        if (durationMs <= 0L) return null
-        val thumbnails = snippet.optJSONObject("thumbnails")
-        val artwork = listOf("high", "medium", "default").firstNotNullOfOrNull { size ->
-            thumbnails?.optJSONObject(size)?.text("url")?.takeIf { Uri.parse(it).scheme == "https" }
-        }
-        return YouTubeVideo(id, title, snippet.text("channelTitle").orEmpty(), durationMs, artwork)
-    }
-
-    private fun JSONObject.items(): List<JSONObject> {
-        val array = getJSONArray("items")
-        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-    }
-
-    private fun JSONObject.text(key: String) = (opt(key) as? String)?.trim()?.takeIf(String::isNotEmpty)
-
-    private companion object {
-        const val MUSIC_CATEGORY = "10"
-    }
-}
-
-private fun getYouTubeJson(uri: Uri): JSONObject {
-    val connection = URL(uri.toString()).openConnection() as HttpURLConnection
-    try {
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 8_000
-        connection.readTimeout = 12_000
-        connection.setRequestProperty("Accept", "application/json")
-        val status = connection.responseCode
-        if (status != HttpURLConnection.HTTP_OK) throw IOException("YouTube Data API HTTP $status")
-        return connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
-    } finally {
-        connection.disconnect()
+        // music.youtube.com/watch?v=… is covered above; be lenient about /shorts/ and youtu.be/.
+        val segments = url.substringAfter("://", url).substringAfter('/', "").split('/')
+        return segments.lastOrNull()?.substringBefore('?')?.takeIf(::isYouTubeVideoId)
     }
 }

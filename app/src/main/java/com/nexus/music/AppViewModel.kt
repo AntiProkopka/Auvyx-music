@@ -521,10 +521,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var catalogQueueJob: Job? = null
     fun playCatalog(tracks: List<TrackEntity>, index: Int) {
-        if (tracks.getOrNull(index)?.source == "youtube") {
-            messages.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
-            return
-        }
         requestedTrack?.cancel()
         catalogQueueJob?.cancel()
         catalogQueueJob = viewModelScope.launch {
@@ -536,23 +532,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var requestedTrack: Job? = null
 
     internal fun playCollection(tracks: List<TrackEntity>, index: Int, shuffle: Boolean = false) {
-        if (!shuffle && tracks.getOrNull(index)?.source == "youtube") {
-            messages.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
-            return
-        }
         requestedTrack?.cancel()
         catalogQueueJob?.cancel()
         player.playTracks(tracks, index, shuffle)
     }
 
     fun playTrack(track: TrackEntity) {
-        if (track.source == "youtube") {
-            messages.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
-            return
-        }
         catalogQueueJob?.cancel()
         requestedTrack?.cancel()
         player.playTrack(track)
+    }
+
+    private var youtubeQueueJob: Job? = null
+
+    /**
+     * Plays a list of YouTube Music results. Each entry is persisted through the shared catalogue
+     * first, so favourites, history, playlists and the queue see one stable identity per video.
+     */
+    internal fun playYouTube(videos: List<YouTubeVideo>, index: Int, search: String? = null) {
+        if (videos.getOrNull(index) == null) return
+        youtubeQueueJob?.cancel()
+        requestedTrack?.cancel()
+        catalogQueueJob?.cancel()
+        youtubeQueueJob = viewModelScope.launch {
+            try {
+                val saved = videos.map { NativeCatalog.persistYouTube(db, it) }
+                player.playTracks(saved, index)
+                if (search != null) settings.rememberSearch(search, saved[index].uri)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                messages.tryEmit("Не удалось подготовить видео YouTube")
+            }
+        }
     }
 
     fun playTrack(track: SoundCloudTrack, search: String? = null) {

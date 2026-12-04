@@ -566,10 +566,7 @@ class PlayerController internal constructor(
         }
     }
 
-    private fun canPlay(track: TrackEntity): Boolean {
-        if (track.source == "youtube") _errors.tryEmit(YOUTUBE_PLAYBACK_UNAVAILABLE)
-        return track.hasPlayableSource
-    }
+    private fun canPlay(track: TrackEntity): Boolean = track.hasPlayableSource
 
     fun moveQueueItem(from: Int, to: Int) = withController { controller ->
         if (from != to && from in 0 until controller.mediaItemCount && to in 0 until controller.mediaItemCount) {

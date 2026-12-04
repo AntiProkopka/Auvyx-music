@@ -8,6 +8,7 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.source.*
 import androidx.media3.exoplayer.upstream.Allocator
 import com.nexus.music.data.catalog.NativeCatalog
+import com.nexus.music.data.youtube.YouTubeStreams
 import kotlinx.coroutines.*
 import java.io.IOException
 
@@ -24,7 +25,7 @@ internal class CatalogMediaSource(private val item: MediaItem, private val facto
         val handler = Handler(requireNotNull(Looper.myLooper()))
         job = CoroutineScope(Dispatchers.IO).launch {
             val owner = coroutineContext.job
-            val result = runCatching { NativeCatalog.resolve(item) }
+            val result = runCatching { NativeCatalog.resolve(item, YouTubeStreams) }
             handler.post {
                 if (job !== owner) return@post
                 result.onSuccess { resolved ->

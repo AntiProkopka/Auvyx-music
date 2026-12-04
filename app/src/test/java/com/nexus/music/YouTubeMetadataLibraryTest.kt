@@ -58,7 +58,9 @@ class YouTubeMetadataLibraryTest {
             assertEquals(1, db.playlistDao().observePlaylists().first().single().trackCount)
             assertTrue(db.historyDao().observeRecent(5).first().isEmpty())
             assertTrue(duplicate.hasEnabledSource)
-            assertFalse(duplicate.hasPlayableSource)
+            // A YouTube entry is playable as soon as its video id is valid: the signed audio URL
+            // is resolved when the player prepares the item, so no stored URL can go stale.
+            assertTrue(duplicate.hasPlayableSource)
             assertEquals("auvyx-yt://track/fixture0001", duplicate.uri)
             assertEquals("https://www.youtube.com/watch?v=fixture0001", duplicate.sourceUrl)
             assertEquals("", duplicate.album)
@@ -68,7 +70,7 @@ class YouTubeMetadataLibraryTest {
         }
     }
 
-    @Test fun sourcePolicyPreservesLocalAndSoundCloudAndRejectsLegacyYouTubeAudio() {
+    @Test fun sourcePolicyPreservesLocalSoundCloudAndResolvesYouTubeByIdentity() {
         val local = localTrack()
         val cloud = local.copy(source = "soundcloud", uri = "auvyx-sc://track/1", sourceId = "1")
         val legacy = NativeCatalog.youtube(video).copy(
@@ -78,8 +80,10 @@ class YouTubeMetadataLibraryTest {
         assertTrue(local.hasPlayableSource)
         assertTrue(cloud.hasPlayableSource)
         assertTrue(legacy.hasEnabledSource)
-        assertFalse(legacy.hasPlayableSource)
+        // A stale stored address no longer decides playability; the video id does.
+        assertTrue(legacy.hasPlayableSource)
         assertFalse(legacy.copy(sourceId = "invalid").hasEnabledSource)
+        assertFalse(legacy.copy(sourceId = "invalid").hasPlayableSource)
     }
 
     @Test fun resolverRejectsUnavailablePreviewInsecureAndInvalidIdentifiers() = runBlocking {

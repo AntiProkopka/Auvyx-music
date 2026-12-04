@@ -92,13 +92,13 @@ fun SearchScreen(vm: AppViewModel) {
     val glass = isGlass
     var localEnabled by rememberSaveable { mutableStateOf(true) }
     var cloudEnabled by rememberSaveable { mutableStateOf(true) }
-    var youtubeEnabled by rememberSaveable { mutableStateOf(false) }
+    var youtubeEnabled by rememberSaveable { mutableStateOf(true) }
     val queries by vm.queries.collectAsStateWithLifecycle()
     val opened by vm.searchTracks.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val showLocal = if (glass) localEnabled else source == "all" || source == "local"
     val showSoundCloud = if (glass) cloudEnabled else source == "all" || source == "soundcloud"
-    val showYouTube = if (glass) youtubeEnabled else source == "youtube"
+    val showYouTube = if (glass) youtubeEnabled else source == "all" || source == "youtube"
     val youtube = if (showYouTube && query.isNotBlank()) rememberYouTubeResults(query.trim()) else null
     val savedYouTube = remember(knownTracks) {
         knownTracks.filter { it.source == "youtube" }.mapNotNull { it.sourceId }.toSet()
@@ -282,7 +282,11 @@ fun SearchScreen(vm: AppViewModel) {
                     }
                 }
                 if (youtube != null) {
-                    youTubeRows(youtube.first, youtube.second, savedYouTube, favoriteYouTube,
+                    val currentYouTube = knownTracks.firstOrNull {
+                        it.source == "youtube" && current.mediaId == it.id.toString()
+                    }?.sourceId
+                    youTubeRows(youtube.first, youtube.second, savedYouTube, favoriteYouTube, currentYouTube,
+                        onPlay = { vm.playYouTube(youtube.first.videos, youtube.first.videos.indexOf(it), query) },
                         onDetails = { selectedYouTube = it },
                         onSave = vm::saveYouTubeVideo,
                         onFavorite = vm::toggleYouTubeFavorite,
@@ -323,7 +327,16 @@ fun SearchScreen(vm: AppViewModel) {
         )
     }
     selectedYouTube?.let { video ->
-        YouTubeVideoDetails(video, vm::findYouTubeLyrics) { selectedYouTube = null }
+        YouTubeVideoDetails(
+            video = video,
+            findLyrics = vm::findYouTubeLyrics,
+            onPlay = {
+                val list = youtube?.first?.videos.orEmpty()
+                vm.playYouTube(list, list.indexOf(video).coerceAtLeast(0), query)
+                selectedYouTube = null
+            },
+            onDismiss = { selectedYouTube = null }
+        )
     }
 }
 

@@ -92,7 +92,10 @@ internal val TrackEntity.hasEnabledSource: Boolean
     get() = (source == "youtube" && isYouTubeVideoId(sourceId)) || hasPlayableSource
 
 internal val TrackEntity.hasPlayableSource: Boolean
-    get() = source == "local" || source == "soundcloud" || (source == "moment" &&
+    get() = source == "local" || source == "soundcloud" ||
+        // A YouTube entry is playable while its video id is well formed; the signed audio URL is
+        // resolved lazily when ExoPlayer prepares the item, so no stored URL can go stale.
+        (source == "youtube" && isYouTubeVideoId(sourceId)) || (source == "moment" &&
         momentSourceId != null && momentStartMs != null && momentEndMs != null &&
         momentStartMs >= 0L && momentEndMs > momentStartMs &&
         durationMs == momentEndMs - momentStartMs && !momentAudioUri.isNullOrBlank())

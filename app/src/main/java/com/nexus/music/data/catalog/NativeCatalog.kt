@@ -13,7 +13,12 @@ internal const val YOUTUBE_PLAYBACK_UNAVAILABLE = "Воспроизведени�
 
 internal enum class YouTubeStreamKind { Full, Preview }
 
-internal data class YouTubeStream(val url: String, val kind: YouTubeStreamKind)
+internal data class YouTubeStream(
+    val url: String,
+    val kind: YouTubeStreamKind,
+    /** Container hint (audio/mp4, audio/webm) so ExoPlayer picks the right extractor. */
+    val mimeType: String? = null
+)
 
 /** Implementations may return only streams covered by the provider's playback authorization. */
 internal fun interface AuthorizedYouTubeStreamResolver {
@@ -73,6 +78,9 @@ internal object NativeCatalog {
         if (destination.scheme != "https" || destination.host == null || destination.userInfo != null) {
             throw IOException("Некорректный адрес аудиопотока YouTube")
         }
-        return item.buildUpon().setUri(stream.url).build()
+        return item.buildUpon()
+            .setUri(stream.url)
+            .apply { stream.mimeType?.let { setMimeType(it) } }
+            .build()
     }
 }

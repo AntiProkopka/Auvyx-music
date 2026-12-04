@@ -33,6 +33,8 @@ fun PlatformArtworkBadge(platform: String) {
             BrandIcon(R.drawable.glass_phone, androidx.compose.material.icons.Icons.Default.LibraryMusic, "На устройстве", Modifier.size(14.dp), tint = Color.White)
         }
     } else if (resourceId != 0) {
+        // Wordmark logos fill the badge width; square marks stay square so they never stretch.
+        val squareMark = platform in squareMarks
         Box(
             modifier = Modifier
                 .padding(3.dp)
@@ -44,10 +46,13 @@ fun PlatformArtworkBadge(platform: String) {
             Image(
                 painter = painterResource(resourceId),
                 contentDescription = "Платформа ${platform}",
-                modifier = Modifier.size(width = 21.dp, height = 11.dp),
+                modifier = if (squareMark) Modifier.size(14.dp) else Modifier.size(width = 21.dp, height = 11.dp),
                 colorFilter = if (isGlass && platform == "soundcloud") androidx.compose.ui.graphics.ColorFilter.tint(Color(0xffff5600)) else null,
                 contentScale = ContentScale.Fit
             )
         }
     }
 }
+
+/** Provider logos whose artwork is square rather than a wide wordmark. */
+private val squareMarks = setOf("youtube")
