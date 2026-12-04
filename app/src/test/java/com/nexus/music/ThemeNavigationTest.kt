@@ -16,9 +16,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
 
+// The real NexusApp opens a Room database per test method. Robolectric's legacy
+// SQLite shadow pins every connection to the thread that created it, while Room's
+// coroutine pool dispatches across arch_disk_io threads, so connections leak and
+// the shadow rejects them with "Illegal connection pointer". Native SQLite has no
+// such per-thread affinity.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
 class ThemeNavigationTest {
     private val compose = createAndroidComposeRule<MainActivity>()
 
