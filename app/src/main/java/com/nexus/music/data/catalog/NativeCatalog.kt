@@ -47,7 +47,16 @@ internal object NativeCatalog {
         if (saved.durationMs != candidate.durationMs || saved.uri != candidate.uri) {
             dao.updateCatalogAudio(saved.id, candidate.uri, candidate.durationMs)
         }
-        saved.copy(uri = candidate.uri, durationMs = candidate.durationMs)
+        // Refresh artwork too: an entry saved before the high-resolution thumbnails existed must
+        // pick up the sharper image instead of keeping the old 120 px one forever.
+        val artwork = candidate.artworkUri
+        val artworkChanged = artwork != null && artwork != saved.artworkUri
+        if (artworkChanged) dao.updateCatalogArtwork(saved.id, artwork)
+        saved.copy(
+            uri = candidate.uri,
+            durationMs = candidate.durationMs,
+            artworkUri = if (artworkChanged) artwork else saved.artworkUri
+        )
     }
 
     suspend fun findYouTubeLyrics(

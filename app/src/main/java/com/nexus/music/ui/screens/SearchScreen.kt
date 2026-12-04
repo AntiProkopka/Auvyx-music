@@ -153,7 +153,8 @@ fun SearchScreen(vm: AppViewModel) {
             if (glass) {
                 SourceToggle(localEnabled, "На устройстве", R.drawable.glass_phone) { localEnabled = it }
                 SourceToggle(cloudEnabled, "SoundCloud", R.drawable.platform_soundcloud, logo = true) { cloudEnabled = it }
-                ExpressiveFilterChip(selected = youtubeEnabled, onClick = { youtubeEnabled = !youtubeEnabled }, label = { Text("YouTube") })
+                SourceToggle(youtubeEnabled, "YouTube Music", R.drawable.youtube_music_mark,
+                    logo = true, brandTint = Color(0xFFFF0000), iconSize = 20.dp) { youtubeEnabled = it }
             } else {
             ExpressiveFilterChip(selected = source == "all", onClick = { savedSource = "all" }, label = { Text("Все") })
             ExpressiveFilterChip(selected = source == "local", onClick = { savedSource = "local" }, label = { Text("На устройстве") })
@@ -346,11 +347,23 @@ private fun SearchHeading(title: String) {
 }
 
 @Composable
-private fun SourceToggle(active: Boolean, label: String, icon: Int, logo: Boolean = false, change: (Boolean) -> Unit) {
+private fun SourceToggle(
+    active: Boolean,
+    label: String,
+    icon: Int,
+    logo: Boolean = false,
+    brandTint: Color = Color(0xffff793e),
+    iconSize: androidx.compose.ui.unit.Dp = 30.dp,
+    change: (Boolean) -> Unit
+) {
     Box(Modifier.size(56.dp, 48.dp).frosted(MaterialTheme.shapes.medium)
         .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = .23f) else Color.Transparent)
         .toggleable(active, role = Role.Checkbox, onValueChange = change), contentAlignment = Alignment.Center) {
-        if (logo) Image(painterResource(icon), label, Modifier.size(30.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (active) Color(0xffff793e) else MaterialTheme.colorScheme.onSurfaceVariant))
+        // Brand logos keep their own colour when the source is selected and go neutral when not,
+        // exactly like the Local and SoundCloud toggles next to them.
+        if (logo) Image(painterResource(icon), label, Modifier.size(iconSize),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                if (active) brandTint else MaterialTheme.colorScheme.onSurfaceVariant))
         if (active) Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(12.dp, 2.dp).background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape))
         if (!logo) Icon(painterResource(icon), label, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }

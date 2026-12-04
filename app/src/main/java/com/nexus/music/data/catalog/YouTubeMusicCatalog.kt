@@ -6,6 +6,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
@@ -43,6 +44,10 @@ internal object YouTubeMusicCatalog {
 
     private const val MUSIC_SONGS = "music_songs"
     private const val MAX_REMEMBERED_PAGES = 64
+
+    /** Square artwork edge requested from the thumbnail service. */
+    private const val ARTWORK_PIXELS = 700
+    private val SQUARE_SIZE_PATTERN = Regex("=w\\d+-h\\d+")
 
     /**
      * NewPipe's [Page] is a plain data object; instead of serialising it we keep it in memory and
@@ -87,15 +92,32 @@ internal object YouTubeMusicCatalog {
         val videoId = videoIdOf(stream.url) ?: return null
         val title = stream.name?.trim().orEmpty()
         if (title.isEmpty()) return null
-        val artwork = stream.thumbnails.orEmpty()
-            .lastOrNull { it.url.startsWith("https://") }?.url
         return YouTubeVideo(
             videoId = videoId,
             title = title,
             channelTitle = stream.uploaderName?.trim().orEmpty(),
             durationMs = (stream.duration * 1000L).coerceAtLeast(0L),
-            artwork = artwork
+            artwork = highResolutionArtwork(stream.thumbnails.orEmpty(), videoId)
         )
+    }
+
+    /**
+     * The catalogue only exposes 60 px and 120 px square thumbnails, which is why YouTube covers
+     * looked far softer than SoundCloud's 500 px art in the full player.
+     *
+     * Those URLs are `…=w120-h120-s-l90-rj` requests against the original asset, so asking for a
+     * bigger square returns the real high-resolution artwork rather than an upscale. 700 px keeps
+     * the decoded bitmap around 2 MB, in line with what SoundCloud artwork already costs.
+     */
+    internal fun highResolutionArtwork(thumbnails: List<Image>, videoId: String): String? {
+        val square = thumbnails
+            .filter { it.url.startsWith("https://") && SQUARE_SIZE_PATTERN.containsMatchIn(it.url) }
+            .maxByOrNull { it.width.coerceAtLeast(0) }
+        if (square != null) {
+            return square.url.replace(SQUARE_SIZE_PATTERN, "=w$ARTWORK_PIXELS-h$ARTWORK_PIXELS")
+        }
+        // No square asset on offer: fall back to the standard video still instead of showing nothing.
+        return "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
     }
 
     /** Accepts both youtube.com and music.youtube.com watch URLs. */

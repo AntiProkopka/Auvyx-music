@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
@@ -85,6 +86,27 @@ class YouTubeSourceTest {
         assertTrue(YouTubeStreams.describe(IOException("timeout")).contains("Сеть"))
         // An unknown failure still reports something usable rather than a bare class name.
         assertEquals("unexpected", YouTubeStreams.describe(IllegalStateException("unexpected")))
+    }
+
+    @Test fun artworkIsUpgradedFromTheSmallSearchThumbnailToTheSameSquareOriginal() {
+        val small = listOf(
+            Image("https://yt3.googleusercontent.com/abc=w60-h60-s-l90-rj", 60, 60, Image.ResolutionLevel.LOW),
+            Image("https://yt3.googleusercontent.com/abc=w120-h120-s-l90-rj", 120, 120, Image.ResolutionLevel.LOW)
+        )
+        val upgraded = YouTubeMusicCatalog.highResolutionArtwork(small, "dQw4w9WgXcQ")
+        // The biggest offered square wins, then only the requested size changes: the server
+        // serves the same original asset, so this is real detail rather than an upscale.
+        assertEquals("https://yt3.googleusercontent.com/abc=w700-h700-s-l90-rj", upgraded)
+    }
+
+    @Test fun artworkFallsBackToTheVideoStillWhenNoSquareAssetExists() {
+        val wide = listOf(
+            Image("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", 1920, 1080, Image.ResolutionLevel.HIGH)
+        )
+        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            YouTubeMusicCatalog.highResolutionArtwork(wide, "dQw4w9WgXcQ"))
+        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            YouTubeMusicCatalog.highResolutionArtwork(emptyList(), "dQw4w9WgXcQ"))
     }
 
     private fun video(

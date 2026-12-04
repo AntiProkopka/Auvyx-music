@@ -33,20 +33,17 @@ fun PlatformArtworkBadge(platform: String) {
             BrandIcon(R.drawable.glass_phone, androidx.compose.material.icons.Icons.Default.LibraryMusic, "На устройстве", Modifier.size(14.dp), tint = Color.White)
         }
     } else if (resourceId != 0) {
-        // Wordmark logos fill the badge width; square marks stay square so they never stretch.
+        // Provider logos sit directly on the artwork: no plate, so the brand colours and the
+        // cover itself stay visible. The box keeps the exact footprint the plate used to occupy.
         val squareMark = platform in squareMarks
         Box(
-            modifier = Modifier
-                .padding(3.dp)
-                .size(width = 25.dp, height = 18.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(Color(0xF2FFFFFF)),
+            modifier = Modifier.padding(3.dp).size(width = 25.dp, height = 18.dp),
             contentAlignment = Alignment.Center
         ) {
             Image(
                 painter = painterResource(resourceId),
                 contentDescription = "Платформа ${platform}",
-                modifier = if (squareMark) Modifier.size(14.dp) else Modifier.size(width = 21.dp, height = 11.dp),
+                modifier = if (squareMark) Modifier.size(15.dp) else Modifier.size(width = 23.dp, height = 12.dp),
                 colorFilter = if (isGlass && platform == "soundcloud") androidx.compose.ui.graphics.ColorFilter.tint(Color(0xffff5600)) else null,
                 contentScale = ContentScale.Fit
             )

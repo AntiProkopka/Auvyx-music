@@ -47,10 +47,16 @@ class YouTubeMetadataLibraryTest {
             val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "Fixture", createdAt = 1))
             db.playlistDao().insertLink(PlaylistTrackEntity(playlistId = playlist, trackId = saved.id, position = 0))
 
-            val duplicate = NativeCatalog.persistYouTube(db, video.copy(durationMs = 195_000))
+            val duplicate = NativeCatalog.persistYouTube(
+                db,
+                video.copy(durationMs = 195_000, artwork = "https://yt3.example/abc=w700-h700")
+            )
             assertEquals(saved.id, duplicate.id)
             assertEquals(saved.addedAt, duplicate.addedAt)
             assertEquals(195_000L, duplicate.durationMs)
+            // Artwork is refreshed on re-persist, so tracks saved before the high-resolution
+            // thumbnails existed do not keep the old 120 px image forever.
+            assertEquals("https://yt3.example/abc=w700-h700", duplicate.artworkUri)
             assertEquals(local, db.trackDao().getByIds(listOf(local)).single().id)
             assertEquals(1, db.trackDao().getAll().count { it.source == "youtube" })
             assertEquals(listOf(duplicate), db.trackDao().observeFavorites().first())

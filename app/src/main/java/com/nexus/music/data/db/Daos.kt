@@ -57,6 +57,9 @@ interface TrackDao {
     @Query("UPDATE tracks SET uri = :uri, durationMs = :duration WHERE id = :id")
     suspend fun updateCatalogAudio(id: Long, uri: String, duration: Long)
 
+    @Query("UPDATE tracks SET artworkUri = :artwork WHERE id = :id")
+    suspend fun updateCatalogArtwork(id: Long, artwork: String)
+
     @Query("SELECT * FROM tracks WHERE id = :id")
     fun observeTrack(id: Long): Flow<TrackEntity?>
 

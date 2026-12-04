@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Monochrome YouTube Music mark for surfaces that tint the logo (the search source toggle),
+  so the selected and unselected states can share the SoundCloud/Local treatment.
+
+  Same official geometry as platform_youtube.xml, drawn as one even-odd path: the thin ring and
+  the play triangle are holes, which is exactly how the brand mark reads as a single colour.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:fillColor="#FFFF0000"
+        android:fillType="evenOdd"
+        android:pathData="M12,0 A12,12 0 1,1 12,24 A12,12 0 1,1 12,0 Z M12,4.896 A7.104,7.104 0 1,1 12,19.104 A7.104,7.104 0 1,1 12,4.896 Z M12,5.772 A6.228,6.228 0 1,1 12,18.228 A6.228,6.228 0 1,1 12,5.772 Z M9.684,15.54 L9.684,8.46 L15.816,12 Z" />
+</vector>
