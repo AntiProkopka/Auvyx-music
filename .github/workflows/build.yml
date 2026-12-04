@@ -3,7 +3,7 @@ run-name: auvyx Alpha 2.2 APK · ${{ github.event_name }}
 
 on:
   push:
-    branches: [ main, master, alpha-2.0-bugfix-cloud, alpha-2.1-glass-ui, functional-v5, youtube-music-integration ]
+    branches: [ main, master, alpha-2.0-bugfix-cloud, alpha-2.1-glass-ui, functional-v5, youtube-music-integration, yandex-music-integration, spotify-integration ]
   pull_request:
   workflow_dispatch:
     inputs:
