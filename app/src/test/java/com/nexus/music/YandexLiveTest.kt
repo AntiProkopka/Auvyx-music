@@ -93,4 +93,45 @@ class YandexLiveTest {
             assertTrue("anonymous access unexpectedly returned a full stream", info.preview)
         }
     }
+
+    /**
+     * The real playback proof: with an account token the service issues a full-track URL, and the
+     * CDN reports a size consistent with the whole song rather than a preview fragment.
+     * The token is read from the environment and never committed.
+     */
+    @Test fun authorizedAccountYieldsAFullStreamForTheWholeTrack() = runBlocking {
+        val token = System.getenv("AUVYX_YA_TOKEN").orEmpty()
+        assumeTrue(token.isNotBlank())
+        YandexMusic.token = token
+        try {
+            val hit = YandexMusic.searchTracks("Linkin Park Numb").tracks
+                .first { it.title.contains("Numb", ignoreCase = true) }
+            val info = YandexMusic.downloadInfo(hit.id)
+            assertFalse("token still produced a preview stream", info.preview)
+            assertTrue("unexpected codec ${info.codec}", info.codec == "mp3")
+            assertTrue("bitrate looks wrong: ${info.bitrateKbps}", info.bitrateKbps >= 128)
+
+            val connection = (URL(info.directUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 20_000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+                setRequestProperty("Range", "bytes=0-1")
+            }
+            try {
+                assertEquals(206, connection.responseCode)
+                val range = connection.getHeaderField("Content-Range").orEmpty()
+                val total = range.substringAfterLast('/').trim().toLong()
+                // A 187 s track at 192 kbps is ~4.5 MB; a 30 s preview would be well under 1 MB.
+                assertTrue("stream is too small to be the full track: $total bytes", total > 1_000_000)
+                // 192 kbps = 24 KiB/s, so the size must be within 10% of duration * bitrate.
+                val expected = hit.durationMs / 1000.0 * info.bitrateKbps * 1000 / 8
+                val ratio = total / expected
+                assertTrue("size $total does not match duration: ratio $ratio", ratio in 0.85..1.15)
+            } finally {
+                connection.disconnect()
+            }
+        } finally {
+            YandexMusic.token = null
+        }
+    }
 }

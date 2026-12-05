@@ -119,16 +119,49 @@ internal object YandexMusic {
         val xml = requestText(signed)
         val host = xmlTag(xml, "host")
         val path = xmlTag(xml, "path")
-        val signature = xmlTag(xml, "s")
-        if (host.isBlank() || path.isBlank() || signature.isBlank()) {
-            throw IOException("Некорректный ответ о аудиопотоке")
+        val timestamp = xmlTag(xml, "ts")
+        // Older responses use <sign>, current ones use <s>; both are the same value.
+        val signature = xmlTag(xml, "sign").ifBlank { xmlTag(xml, "s") }
+        if (host.isBlank() || path.isBlank() || signature.isBlank() || timestamp.isBlank()) {
+            throw IOException("Некорректный ответ об аудиопотоке")
         }
         DownloadInfo(
             codec = first.optString("codec"),
             bitrateKbps = first.optInt("bitrateInKbps"),
             preview = first.optBoolean("preview", false),
-            directUrl = "https://$host/get-mp3/$signature$path"
+            // Verified against the live service: without the /{ts} segment the CDN answers 404.
+            directUrl = followRedirects("https://$host/get-mp3/$signature/$timestamp$path")
         )
+    }
+
+    /**
+     * The API host answers 308 and points at a `strm-*.strm.yandex.net` node that serves the
+     * actual bytes. Resolving the hop here means the player receives a URL that answers 206
+     * directly, instead of depending on redirect handling inside the audio data source.
+     */
+    private fun followRedirects(startUrl: String): String {
+        var current = startUrl
+        repeat(5) {
+            val connection = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Range", "bytes=0-0")
+                token?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "OAuth $it") }
+            }
+            try {
+                val code = connection.responseCode
+                if (code !in 300..399) return current
+                val location = connection.getHeaderField("Location")
+                if (location.isNullOrBlank()) return current
+                current = location
+            } finally {
+                connection.disconnect()
+            }
+        }
+        return current
     }
 
     /** Turns `…/a.21940-7/%%` into a real `https://…/700x700` URL. */
