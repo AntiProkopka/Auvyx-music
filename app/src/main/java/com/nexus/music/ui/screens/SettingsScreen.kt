@@ -142,6 +142,8 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
+        YandexAccountSection()
+
         Card(modifier = Modifier.fillMaxWidth().frosted(MaterialTheme.shapes.large), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = if (isGlass) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Данные", style = MaterialTheme.typography.titleMedium)
@@ -163,7 +165,7 @@ fun SettingsScreen(vm: AppViewModel) {
         Card(modifier = Modifier.fillMaxWidth().frosted(MaterialTheme.shapes.large), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = if (isGlass) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("О приложении", style = MaterialTheme.typography.titleMedium)
-                Text("auvyx · Alpha 2.1", style = MaterialTheme.typography.headlineSmall)
+                Text("auvyx · Alpha 2.2", style = MaterialTheme.typography.headlineSmall)
                 Text(
                     "Локальная медиатека, SoundCloud и единый движок воспроизведения на Media3. В Alpha 2.0 добавлены собственный 6-полосный эквалайзер и выбор аудиовыхода.",
                     style = MaterialTheme.typography.bodyMedium,

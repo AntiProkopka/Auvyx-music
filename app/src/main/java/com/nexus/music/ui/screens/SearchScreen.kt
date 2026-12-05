@@ -72,7 +72,7 @@ fun SearchScreen(vm: AppViewModel) {
     var savedSource by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val source = savedSource.takeIf { it in setOf("local", "soundcloud", "youtube") } ?: "all"
+    val source = savedSource.takeIf { it in setOf("local", "soundcloud", "youtube", "yandex") } ?: "all"
     val localResults by vm.searchResults.collectAsStateWithLifecycle()
     val cloudResults by vm.soundCloudResults.collectAsStateWithLifecycle()
     val cloudLoading by vm.soundCloudLoading.collectAsStateWithLifecycle()
@@ -93,13 +93,16 @@ fun SearchScreen(vm: AppViewModel) {
     var localEnabled by rememberSaveable { mutableStateOf(true) }
     var cloudEnabled by rememberSaveable { mutableStateOf(true) }
     var youtubeEnabled by rememberSaveable { mutableStateOf(true) }
+    var yandexEnabled by rememberSaveable { mutableStateOf(true) }
     val queries by vm.queries.collectAsStateWithLifecycle()
     val opened by vm.searchTracks.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val showLocal = if (glass) localEnabled else source == "all" || source == "local"
     val showSoundCloud = if (glass) cloudEnabled else source == "all" || source == "soundcloud"
     val showYouTube = if (glass) youtubeEnabled else source == "all" || source == "youtube"
+    val showYandex = if (glass) yandexEnabled else source == "all" || source == "yandex"
     val youtube = if (showYouTube && query.isNotBlank()) rememberYouTubeResults(query.trim()) else null
+    val yandex = if (showYandex && query.isNotBlank()) rememberYandexResults(query.trim()) else null
     val savedYouTube = remember(knownTracks) {
         knownTracks.filter { it.source == "youtube" }.mapNotNull { it.sourceId }.toSet()
     }
@@ -155,11 +158,14 @@ fun SearchScreen(vm: AppViewModel) {
                 SourceToggle(cloudEnabled, "SoundCloud", R.drawable.platform_soundcloud, logo = true) { cloudEnabled = it }
                 SourceToggle(youtubeEnabled, "YouTube Music", R.drawable.youtube_music_mark,
                     logo = true, brandTint = Color(0xFFFF0000), iconSize = 20.dp) { youtubeEnabled = it }
+                SourceToggle(yandexEnabled, "Яндекс Музыка", R.drawable.platform_yandex,
+                    logo = true, brandTint = Color(0xFFFFBC0D), iconSize = 24.dp) { yandexEnabled = it }
             } else {
             ExpressiveFilterChip(selected = source == "all", onClick = { savedSource = "all" }, label = { Text("Все") })
             ExpressiveFilterChip(selected = source == "local", onClick = { savedSource = "local" }, label = { Text("На устройстве") })
             ExpressiveFilterChip(selected = source == "soundcloud", onClick = { savedSource = "soundcloud" }, label = { Text("SoundCloud") })
             ExpressiveFilterChip(selected = showYouTube, onClick = { savedSource = "youtube" }, label = { Text("YouTube") })
+            ExpressiveFilterChip(selected = source == "yandex", onClick = { savedSource = "yandex" }, label = { Text("Яндекс") })
             }
         }
 
@@ -292,6 +298,13 @@ fun SearchScreen(vm: AppViewModel) {
                         onSave = vm::saveYouTubeVideo,
                         onFavorite = vm::toggleYouTubeFavorite,
                         onPlaylist = { pendingYouTube = it })
+                }
+                if (yandex != null) {
+                    val currentYandex = knownTracks.firstOrNull {
+                        it.source == "yandex" && current.mediaId == it.id.toString()
+                    }?.sourceId
+                    yandexRows(yandex.first, yandex.second, currentYandex,
+                        onPlay = { vm.playYandex(yandex.first.tracks, yandex.first.tracks.indexOf(it), query) })
                 }
                 if (glass) {
                     val localArtists = if (showLocal) localResults.filter { it.artist.contains(query.trim(), true) }.distinctBy { it.artist.lowercase() } else emptyList()

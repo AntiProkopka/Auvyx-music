@@ -93,12 +93,19 @@ internal val TrackEntity.hasEnabledSource: Boolean
 
 internal val TrackEntity.hasPlayableSource: Boolean
     get() = source == "local" || source == "soundcloud" ||
-        // A YouTube entry is playable while its video id is well formed; the signed audio URL is
-        // resolved lazily when ExoPlayer prepares the item, so no stored URL can go stale.
-        (source == "youtube" && isYouTubeVideoId(sourceId)) || (source == "moment" &&
+        // Catalogue sources resolve their signed audio URL lazily when ExoPlayer prepares the
+        // item, so a stored address can never go stale. Each keeps its own id validation.
+        (source == "youtube" && isYouTubeVideoId(sourceId)) ||
+        (source == "yandex" && isYandexTrackId(sourceId)) ||
+        (source == "moment" &&
         momentSourceId != null && momentStartMs != null && momentEndMs != null &&
         momentStartMs >= 0L && momentEndMs > momentStartMs &&
         durationMs == momentEndMs - momentStartMs && !momentAudioUri.isNullOrBlank())
+
+private val yandexTrackIdPattern = Regex("\\d{1,20}")
+
+/** Yandex Music track ids are numeric; anything else is not a playable identity. */
+internal fun isYandexTrackId(id: String?): Boolean = id != null && yandexTrackIdPattern.matches(id)
 
 internal fun availableAlbumTitle(title: String, source: String?): String? = title.trim().takeIf {
     it.isNotEmpty() && !it.equals("Неизвестный альбом", ignoreCase = true) &&

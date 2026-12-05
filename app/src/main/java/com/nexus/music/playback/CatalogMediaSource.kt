@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.source.*
 import androidx.media3.exoplayer.upstream.Allocator
 import com.nexus.music.data.catalog.NativeCatalog
 import com.nexus.music.data.youtube.YouTubeStreams
+import com.nexus.music.data.yandex.YandexStreams
 import kotlinx.coroutines.*
 import java.io.IOException
 
@@ -25,7 +26,7 @@ internal class CatalogMediaSource(private val item: MediaItem, private val facto
         val handler = Handler(requireNotNull(Looper.myLooper()))
         job = CoroutineScope(Dispatchers.IO).launch {
             val owner = coroutineContext.job
-            val result = runCatching { NativeCatalog.resolve(item, YouTubeStreams) }
+            val result = runCatching { NativeCatalog.resolve(item, YandexStreams, YouTubeStreams) }
             handler.post {
                 if (job !== owner) return@post
                 result.onSuccess { resolved ->
@@ -56,6 +57,6 @@ internal class CatalogMediaSource(private val item: MediaItem, private val facto
 
 internal class CatalogMediaFactory(private val base: MediaSource.Factory) : MediaSource.Factory by base {
     override fun createMediaSource(item: MediaItem): MediaSource =
-        if (item.localConfiguration?.uri?.scheme in setOf("auvyx-spotify", "auvyx-yt")) CatalogMediaSource(item, base)
+        if (item.localConfiguration?.uri?.scheme in setOf("auvyx-spotify", "auvyx-yt", "auvyx-ya")) CatalogMediaSource(item, base)
         else base.createMediaSource(item)
 }

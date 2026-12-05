@@ -630,8 +630,12 @@ class PlayerController internal constructor(
             Uri.parse(track.replacementAudioUri)
         } else if (track.source == "moment") {
             Uri.parse(requireNotNull(track.momentAudioUri))
-        } else if (track.source in setOf("spotify", "youtube")) {
-            val scheme = if (track.source == "spotify") "auvyx-spotify" else "auvyx-yt"
+        } else if (track.source in setOf("spotify", "youtube", "yandex")) {
+            val scheme = when (track.source) {
+                "spotify" -> "auvyx-spotify"
+                "yandex" -> "auvyx-ya"
+                else -> "auvyx-yt"
+            }
             Uri.Builder().scheme(scheme).authority("track").appendPath(track.sourceId)
                 .appendQueryParameter("duration", (if (track.source == "spotify" && track.uri.startsWith("https:")) 0L else track.durationMs).toString()).build()
         } else if (track.source == "soundcloud") {

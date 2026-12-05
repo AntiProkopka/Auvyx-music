@@ -13,6 +13,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 class NexusApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Restore the Yandex Music credential before any playback or search touches the source.
+        com.nexus.music.data.yandex.YandexMusic.token =
+            com.nexus.music.data.yandex.YandexAuth.token(this)
+    }
+
     val appScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e ->
             Log.e("AUVYX", "Unhandled coroutine error", e)

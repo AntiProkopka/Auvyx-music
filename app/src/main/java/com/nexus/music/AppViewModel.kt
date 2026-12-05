@@ -56,6 +56,7 @@ import kotlinx.coroutines.sync.withLock
 import com.nexus.music.data.backup.LibraryExport
 import com.nexus.music.data.catalog.NativeCatalog
 import com.nexus.music.data.catalog.YouTubeVideo
+import com.nexus.music.data.yandex.YandexMusic
 import com.nexus.music.data.catalog.YOUTUBE_PLAYBACK_UNAVAILABLE
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -563,6 +564,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 throw cancel
             } catch (_: Exception) {
                 messages.tryEmit("Не удалось подготовить видео YouTube")
+            }
+        }
+    }
+
+    private var yandexQueueJob: Job? = null
+
+    /** Plays Yandex Music results through the shared catalogue and the single audio engine. */
+    internal fun playYandex(tracks: List<YandexMusic.Track>, index: Int, search: String? = null) {
+        if (tracks.getOrNull(index) == null) return
+        yandexQueueJob?.cancel()
+        requestedTrack?.cancel()
+        catalogQueueJob?.cancel()
+        yandexQueueJob = viewModelScope.launch {
+            try {
+                val saved = tracks.map { ensureCatalog(NativeCatalog.yandex(it)) }
+                player.playTracks(saved, index)
+                if (search != null) settings.rememberSearch(search, saved[index].uri)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                messages.tryEmit("Не удалось подготовить треки Яндекс Музыки")
             }
         }
     }
