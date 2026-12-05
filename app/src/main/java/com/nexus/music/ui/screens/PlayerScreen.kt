@@ -132,6 +132,7 @@ import androidx.media3.common.Player
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.music.AppViewModel
 import com.nexus.music.data.db.availableAlbumTitle
+import com.nexus.music.data.db.artistCredits
 import com.nexus.music.data.local.OfflineAudio
 import com.nexus.music.playback.SixBandEqualizer
 import com.nexus.music.playback.PlaybackAudioRouting
@@ -344,17 +345,40 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
         if (s.artist.isNotBlank() || albumLabel != null) Row(
             modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically
         ) {
-            if (s.artist.isNotBlank()) Text(
-                text = s.artist,
-                modifier = Modifier.weight(1f, fill = false).then(
-                    if (track != null && s.artist.isNotBlank()) Modifier.clickable { vm.openArtist(track) }
-                    else Modifier
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (track != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (s.artist.isNotBlank()) {
+                val credits = track?.artistCredits().orEmpty()
+                if (track != null && credits.size > 1) {
+                    // Every credited artist stays reachable, not just the joined line.
+                    Row(modifier = Modifier.weight(1f, fill = false)) {
+                        credits.forEachIndexed { index, credit ->
+                            if (index > 0) Text(
+                                ", ",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = credit.name,
+                                modifier = Modifier.clickable { vm.openArtist(track, credit) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else Text(
+                    text = s.artist,
+                    modifier = Modifier.weight(1f, fill = false).then(
+                        if (track != null && s.artist.isNotBlank()) Modifier.clickable { vm.openArtist(track) }
+                        else Modifier
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (track != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (albumLabel != null) {
                 Text(if (s.artist.isBlank()) albumLabel else " · $albumLabel", modifier = Modifier.weight(1f, fill = false).then(if (track != null) Modifier.clickable { vm.openAlbum(track) } else Modifier), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,

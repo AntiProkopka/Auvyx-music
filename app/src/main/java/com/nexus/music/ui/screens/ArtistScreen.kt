@@ -32,6 +32,11 @@ import com.nexus.music.ui.components.formatTime
 /** Artist page always uses a stable provider profile ID when SoundCloud is involved. */
 @Composable
 fun ArtistScreen(vm: AppViewModel, target: AppViewModel.ArtistTarget, onOpenPlayer: () -> Unit) {
+    // Yandex and YouTube profiles are catalogue pages, not local libraries; both share one body.
+    if (target.yandexId != null || target.youtubeId != null) {
+        CatalogArtistPage(vm, target, onOpenPlayer)
+        return
+    }
     if (com.nexus.music.ui.theme.isGlass) { GlassArtist(vm, target, onOpenPlayer); return }
     val playback by vm.player.state.collectAsStateWithLifecycle()
     val known by vm.knownTracks.collectAsStateWithLifecycle()

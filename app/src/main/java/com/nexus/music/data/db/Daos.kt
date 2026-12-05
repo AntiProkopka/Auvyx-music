@@ -60,6 +60,13 @@ interface TrackDao {
     @Query("UPDATE tracks SET artworkUri = :artwork WHERE id = :id")
     suspend fun updateCatalogArtwork(id: Long, artwork: String)
 
+    /**
+     * Catalogue identity of an already saved track. Rows written before artist and album
+     * identifiers were stored keep their audio and pick the links up on the next play.
+     */
+    @Query("UPDATE tracks SET artistId = :artistId, artistIds = :artistIds, albumId = :albumId WHERE id = :id")
+    suspend fun updateCatalogIdentity(id: Long, artistId: String?, artistIds: String?, albumId: String?)
+
     @Query("SELECT * FROM tracks WHERE id = :id")
     fun observeTrack(id: Long): Flow<TrackEntity?>
 

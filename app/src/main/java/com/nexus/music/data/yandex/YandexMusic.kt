@@ -29,6 +29,9 @@ internal object YandexMusic {
     /** Cover edge requested from the avatar service; the source serves the original at any size. */
     const val COVER_SIZE = 700
 
+    /** Page size for artist catalogue and discography requests; the API accepts up to 100. */
+    const val PAGE_SIZE = 50
+
     /** OAuth token of the signed-in account. Null means catalogue-only (preview) access. */
     @Volatile
     var token: String? = null
@@ -37,14 +40,37 @@ internal object YandexMusic {
 
     // ------------------------------------------------------------------ model
 
-    internal data class Artist(val id: Long, val name: String)
+    internal data class Artist(val id: Long, val name: String, val coverUri: String? = null)
 
     internal data class Album(
         val id: Long,
         val title: String,
         val coverUri: String?,
         val year: Int?,
-        val trackCount: Int
+        val trackCount: Int,
+        val artists: List<Artist> = emptyList(),
+        val label: String? = null
+    ) {
+        val artistLine: String get() = artists.joinToString(", ") { it.name }
+    }
+
+    internal data class ArtistListPage(val artists: List<Artist>, val total: Int)
+
+    internal data class AlbumListPage(val albums: List<Album>, val total: Int)
+
+    internal data class ArtistLink(val title: String, val url: String)
+
+    /**
+     * Everything the artist page shows above the fold. `brief-info` answers with the artist, the
+     * popular tracks and the discography in a single request; the API exposes no biography text.
+     */
+    internal data class ArtistPage(
+        val artist: Artist,
+        val coverUri: String?,
+        val genres: List<String>,
+        val popular: List<Track>,
+        val albums: List<Album>,
+        val links: List<ArtistLink>
     )
 
     internal data class Track(
@@ -105,6 +131,82 @@ internal object YandexMusic {
         Artist(artist.optLong("id"), artist.optString("name")) to
             artist.optJSONObject("cover")?.optString("uri")?.takeIf { it.isNotBlank() }
     }
+
+    /**
+     * Verified against the live service: `brief-info` returns `artist`, `popularTracks`, `albums`
+     * and `links`. It carries no biography — the public API does not expose one for any artist.
+     */
+    suspend fun artistPage(artistId: Long): ArtistPage = withContext(Dispatchers.IO) {
+        val json = request("$BASE/artists/$artistId/brief-info")
+        val result = json.optJSONObject("result") ?: throw IOException("Исполнитель не найден")
+        val artist = result.optJSONObject("artist")?.toArtist()
+            ?: throw IOException("Исполнитель не найден")
+        val detail = runCatching { request("$BASE/artists/$artistId") }.getOrNull()
+            ?.optJSONObject("result")?.optJSONObject("artist")
+        val genres = detail?.optJSONArray("genres")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                array.optString(index).trim().takeIf { it.isNotEmpty() }
+            }
+        }.orEmpty()
+        ArtistPage(
+            artist = artist,
+            coverUri = detail?.optJSONObject("cover")?.optString("uri")?.takeIf { it.isNotBlank() }
+                ?: artist.coverUri,
+            genres = genres,
+            popular = result.optJSONArray("popularTracks").toList { it.toTrack() }.filterNotNull(),
+            albums = result.optJSONArray("albums").toList { it.toAlbum() },
+            links = result.optJSONArray("links").toList {
+                ArtistLink(it.optString("title"), it.optString("url"))
+            }.filter { it.url.startsWith("https://") }
+        )
+    }
+
+    /** Paged full catalogue of an artist. `pager.total` is the real track count of the artist. */
+    suspend fun artistTracks(artistId: Long, page: Int, pageSize: Int = PAGE_SIZE): TrackPage =
+        withContext(Dispatchers.IO) {
+            val json = request("$BASE/artists/$artistId/tracks?page=$page&page-size=$pageSize")
+            val result = json.optJSONObject("result") ?: throw IOException("Каталог недоступен")
+            TrackPage(
+                tracks = result.optJSONArray("tracks").toList { it.toTrack() }.filterNotNull(),
+                page = page,
+                total = result.optJSONObject("pager")?.optInt("total") ?: 0
+            )
+        }
+
+    /** Paged discography of an artist, albums and singles together, newest first. */
+    suspend fun artistAlbums(artistId: Long, page: Int, pageSize: Int = PAGE_SIZE): AlbumListPage =
+        withContext(Dispatchers.IO) {
+            val json = request("$BASE/artists/$artistId/direct-albums?page=$page&page-size=$pageSize")
+            val result = json.optJSONObject("result") ?: throw IOException("Дискография недоступна")
+            AlbumListPage(
+                albums = result.optJSONArray("albums").toList { it.toAlbum() },
+                total = result.optJSONObject("pager")?.optInt("total") ?: 0
+            )
+        }
+
+    suspend fun searchArtists(query: String, page: Int = 0): ArtistListPage =
+        withContext(Dispatchers.IO) {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val json = request("$BASE/search?text=$encoded&type=artist&page=$page")
+            val block = json.optJSONObject("result")?.optJSONObject("artists")
+                ?: throw IOException("Пустой ответ поиска исполнителей")
+            ArtistListPage(
+                artists = block.optJSONArray("results").toList { it.toArtist() },
+                total = block.optInt("total", 0)
+            )
+        }
+
+    suspend fun searchAlbums(query: String, page: Int = 0): AlbumListPage =
+        withContext(Dispatchers.IO) {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val json = request("$BASE/search?text=$encoded&type=album&page=$page")
+            val block = json.optJSONObject("result")?.optJSONObject("albums")
+                ?: throw IOException("Пустой ответ поиска альбомов")
+            AlbumListPage(
+                albums = block.optJSONArray("results").toList { it.toAlbum() },
+                total = block.optInt("total", 0)
+            )
+        }
 
     /**
      * Resolves the playable stream. Without a token Yandex returns a preview entry and the signed
@@ -189,14 +291,21 @@ internal object YandexMusic {
         )
     }
 
-    private fun JSONObject.toArtist() = Artist(optLong("id"), optString("name"))
+    private fun JSONObject.toArtist() = Artist(
+        id = optLong("id"),
+        name = optString("name"),
+        coverUri = optJSONObject("cover")?.optString("uri")?.takeIf { it.isNotBlank() }
+    )
 
-    private fun JSONObject.toAlbum(trackCount: Int = 0) = Album(
+    private fun JSONObject.toAlbum(trackCount: Int? = null) = Album(
         id = optLong("id"),
         title = optString("title"),
-        coverUri = optString("coverUri").takeIf { it.isNotBlank() },
+        coverUri = optString("coverUri").takeIf { it.isNotBlank() }
+            ?: optJSONObject("cover")?.optString("uri")?.takeIf { it.isNotBlank() },
         year = optInt("year").takeIf { it > 0 },
-        trackCount = trackCount
+        trackCount = trackCount ?: optInt("trackCount", 0),
+        artists = optJSONArray("artists").toList { it.toArtist() },
+        label = optJSONArray("labels")?.optJSONObject(0)?.optString("name")?.takeIf { it.isNotBlank() }
     )
 
     private inline fun <T> JSONArray?.toList(map: (JSONObject) -> T): List<T> {

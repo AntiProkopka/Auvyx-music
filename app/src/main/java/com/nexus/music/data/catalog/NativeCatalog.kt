@@ -30,6 +30,21 @@ internal fun interface AuthorizedYouTubeStreamResolver {
 }
 
 internal object NativeCatalog {
+    /**
+     * Every credited artist is kept, not just the first one, so the player can offer a link per
+     * name and same-named artists of different providers never collide.
+     */
+    internal fun artistIds(artists: List<Pair<String, String>>): String? {
+        if (artists.isEmpty()) return null
+        val array = org.json.JSONArray()
+        artists.forEach { (id, name) ->
+            if (id.isNotBlank() && name.isNotBlank()) {
+                array.put(org.json.JSONObject().put("id", id).put("name", name))
+            }
+        }
+        return array.takeIf { it.length() > 0 }?.toString()
+    }
+
     fun youtube(entry: YouTubeVideo): TrackEntity = TrackEntity(
         uri = "auvyx-yt://track/${entry.videoId}",
         title = entry.title,
@@ -40,7 +55,9 @@ internal object NativeCatalog {
         artworkUri = entry.artwork,
         source = "youtube",
         sourceId = entry.videoId,
-        sourceUrl = "https://www.youtube.com/watch?v=${entry.videoId}"
+        sourceUrl = "https://www.youtube.com/watch?v=${entry.videoId}",
+        artistId = entry.channelId,
+        artistIds = entry.channelId?.let { artistIds(listOf(it to entry.channelTitle)) }
     )
 
     fun yandex(entry: YandexMusic.Track): TrackEntity = TrackEntity(
@@ -54,7 +71,10 @@ internal object NativeCatalog {
         artworkUri = YandexMusic.coverUrl(entry.coverUri),
         source = "yandex",
         sourceId = entry.id,
-        sourceUrl = "https://music.yandex.ru/track/${entry.id}"
+        sourceUrl = "https://music.yandex.ru/track/${entry.id}",
+        artistId = entry.artists.firstOrNull()?.id?.toString(),
+        artistIds = artistIds(entry.artists.map { it.id.toString() to it.name }),
+        albumId = entry.album?.id?.takeIf { it > 0 }?.toString()
     )
 
     suspend fun persistYouTube(db: NexusDatabase, entry: YouTubeVideo): TrackEntity = db.withTransaction {        val dao = db.trackDao()
@@ -69,10 +89,17 @@ internal object NativeCatalog {
         val artwork = candidate.artworkUri
         val artworkChanged = artwork != null && artwork != saved.artworkUri
         if (artworkChanged) dao.updateCatalogArtwork(saved.id, artwork)
+        // A row saved before the channel was recorded must still reach the artist page.
+        val identityChanged = saved.artistId != candidate.artistId || saved.artistIds != candidate.artistIds
+        if (identityChanged) {
+            dao.updateCatalogIdentity(saved.id, candidate.artistId, candidate.artistIds, saved.albumId)
+        }
         saved.copy(
             uri = candidate.uri,
             durationMs = candidate.durationMs,
-            artworkUri = if (artworkChanged) artwork else saved.artworkUri
+            artworkUri = if (artworkChanged) artwork else saved.artworkUri,
+            artistId = if (identityChanged) candidate.artistId else saved.artistId,
+            artistIds = if (identityChanged) candidate.artistIds else saved.artistIds
         )
     }
 

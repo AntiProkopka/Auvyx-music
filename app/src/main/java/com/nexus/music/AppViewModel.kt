@@ -30,6 +30,7 @@ import com.nexus.music.playback.encodeSound
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.nexus.music.data.db.TrackEntity
+import com.nexus.music.data.db.ArtistCredit
 import com.nexus.music.data.soundcloud.SoundCloudRepository
 import com.nexus.music.data.soundcloud.SoundCloudTrack
 import com.nexus.music.playback.SixBandEqualizer
@@ -270,7 +271,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     internal val activeSoundProfile = nexus.soundProfiles.active
     internal val soundProfiles = db.soundProfiles()
 
-    data class AlbumTarget(val title: String, val artist: String, val soundCloud: SoundCloudAlbumTrack? = null) {
+    data class AlbumTarget(
+        val title: String,
+        val artist: String,
+        val soundCloud: SoundCloudAlbumTrack? = null,
+        val yandexId: Long? = null,
+        val youtubeId: String? = null
+    ) {
         data class SoundCloudAlbumTrack(val id: Long, val permalink: String, val releaseId: Long? = null)
 
         companion object {
@@ -285,6 +292,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (track.source != "local" || title.isEmpty() || title == "Неизвестный альбом") return null
                 return AlbumTarget(title, track.artist.trim())
             }
+
+            /** Yandex albums are addressed by their catalogue id, never by their title. */
+            fun yandex(id: Long, title: String, artist: String) =
+                AlbumTarget(title, artist, yandexId = id)
         }
 
         fun contains(track: TrackEntity): Boolean {
@@ -296,7 +307,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val albumTarget = MutableStateFlow<AlbumTarget?>(null)
     fun openAlbum(track: TrackEntity) {
-        albumTarget.value = AlbumTarget.from(track)
+        albumTarget.value = when (track.source) {
+            "yandex" -> track.albumId?.toLongOrNull()?.let { AlbumTarget.yandex(it, track.album, track.artist) }
+            // YouTube Music exposes no album entity through the catalogue used for playback.
+            "youtube" -> null
+            else -> AlbumTarget.from(track)
+        }
+        artistTarget.value = null
+    }
+
+    fun openAlbum(target: AlbumTarget) {
+        albumTarget.value = target
         artistTarget.value = null
     }
 
@@ -310,11 +331,45 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         artistTarget.value = null
     }
 
-    data class ArtistTarget(val name: String, val cloud: Boolean, val owner: Long?, val permalink: String?)
+    data class ArtistTarget(
+        val name: String,
+        val cloud: Boolean,
+        val owner: Long?,
+        val permalink: String?,
+        val yandexId: Long? = null,
+        val youtubeId: String? = null
+    )
+
     val artistTarget = MutableStateFlow<ArtistTarget?>(null)
+
     fun openArtist(track: TrackEntity) {
-        artistTarget.value = ArtistTarget(track.artist, track.source == "soundcloud", track.artistId?.toLongOrNull(), track.sourceUrl)
+        artistTarget.value = artistTargetFor(track)
     }
+
+    /** Opens one credit of a track that lists several artists. */
+    internal fun openArtist(track: TrackEntity, credit: ArtistCredit) {
+        artistTarget.value = when (track.source) {
+            "yandex" -> ArtistTarget(credit.name, false, null, null, yandexId = credit.id.toLongOrNull())
+            "youtube" -> ArtistTarget(credit.name, false, null, null, youtubeId = credit.id)
+            else -> artistTargetFor(track)
+        }
+    }
+
+    fun openYandexArtist(id: Long, name: String) {
+        artistTarget.value = ArtistTarget(name, false, null, null, yandexId = id)
+    }
+
+    fun openYoutubeArtist(id: String, name: String) {
+        artistTarget.value = ArtistTarget(name, false, null, null, youtubeId = id)
+    }
+
+    private fun artistTargetFor(track: TrackEntity): ArtistTarget = when (track.source) {
+        "yandex" -> ArtistTarget(track.artist, false, null, null, yandexId = track.artistId?.toLongOrNull())
+        "youtube" -> ArtistTarget(track.artist, false, null, null, youtubeId = track.artistId)
+        "soundcloud" -> ArtistTarget(track.artist, true, track.artistId?.toLongOrNull(), track.sourceUrl)
+        else -> ArtistTarget(track.artist, false, null, null)
+    }
+
     fun openArtist(track: SoundCloudTrack) {
         artistTarget.value = ArtistTarget(track.artist, true, track.artistId, track.permalinkUrl)
     }
@@ -474,11 +529,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val dao = db.trackDao()
         dao.insertOrIgnore(track)
         val saved = requireNotNull(dao.getBySourceId(track.source, requireNotNull(track.sourceId)))
+        val identityChanged = saved.artistId != track.artistId || saved.artistIds != track.artistIds ||
+            saved.albumId != track.albumId
+        if (identityChanged) {
+            dao.updateCatalogIdentity(saved.id, track.artistId, track.artistIds, track.albumId)
+        }
+        val identity = if (identityChanged) saved.copy(
+            artistId = track.artistId, artistIds = track.artistIds, albumId = track.albumId
+        ) else saved
         if (saved.uri != track.uri || saved.durationMs != track.durationMs) {
             dao.updateCatalogAudio(saved.id, track.uri, track.durationMs)
-            return saved.copy(uri = track.uri, durationMs = track.durationMs)
+            return identity.copy(uri = track.uri, durationMs = track.durationMs)
         }
-        return saved
+        return identity
     }
 
     private fun withCatalog(video: YouTubeVideo, action: suspend (TrackEntity) -> Unit) {
@@ -589,8 +652,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun playTrack(track: SoundCloudTrack, search: String? = null) {
-        if (!track.full) return
+    /** Persists a catalogue track first, so queue, favourites and playlists see one stable row. */
+    private fun withYandexTrack(track: YandexMusic.Track, action: suspend (TrackEntity) -> Unit) {
+        viewModelScope.launch {
+            try {
+                action(ensureCatalog(NativeCatalog.yandex(track)))
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                messages.tryEmit("Не удалось подготовить трек Яндекс Музыки")
+            }
+        }
+    }
+
+    internal fun enqueueYandex(track: YandexMusic.Track) = withYandexTrack(track) { player.enqueue(it) }
+    internal fun playNextYandex(track: YandexMusic.Track) = withYandexTrack(track) { player.playNext(it) }
+    internal fun toggleYandexFavorite(track: YandexMusic.Track) = withYandexTrack(track) { toggleFavorite(it) }
+    internal fun prepareYandex(track: YandexMusic.Track, then: (TrackEntity) -> Unit) =
+        withYandexTrack(track) { then(it) }
+
+    internal fun enqueueYouTube(video: YouTubeVideo) = withCatalog(video) { player.enqueue(it) }
+    internal fun playNextYouTube(video: YouTubeVideo) = withCatalog(video) { player.playNext(it) }
+    internal fun prepareYouTube(video: YouTubeVideo, then: (TrackEntity) -> Unit) =
+        withCatalog(video) { then(it) }
+
+    fun playTrack(track: SoundCloudTrack, search: String? = null) {        if (!track.full) return
         catalogQueueJob?.cancel()
         requestedTrack?.cancel()
         requestedTrack = viewModelScope.launch {

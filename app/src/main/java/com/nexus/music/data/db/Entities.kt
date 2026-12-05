@@ -30,6 +30,10 @@ data class TrackEntity(
     val sourceId: String? = null,
     val sourceUrl: String? = null,
     val artistId: String? = null,
+    /** JSON array of `{"id":"…","name":"…"}` so every credited artist stays reachable. */
+    val artistIds: String? = null,
+    /** Provider album identifier, so the album page opens by id instead of by title. */
+    val albumId: String? = null,
     val downloadedPath: String? = null,
     val personalTitle: String? = null,
     val personalArtist: String? = null,
@@ -42,6 +46,32 @@ data class TrackEntity(
     val replacementTrackId: Long? = null,
     val replacementAudioUri: String? = null
 )
+
+/** One credited artist of a track, kept with its provider id so same-named artists never merge. */
+internal data class ArtistCredit(val id: String, val name: String)
+
+/**
+ * Every artist credited on the track. Rows written before the credit list existed fall back to
+ * the single stored artist id, so old catalogue entries still open the right page.
+ */
+internal fun TrackEntity.artistCredits(): List<ArtistCredit> {
+    val raw = artistIds?.takeIf { it.isNotBlank() }
+    if (raw != null) {
+        val parsed = runCatching {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val entry = array.optJSONObject(index) ?: return@mapNotNull null
+                val id = entry.optString("id").trim()
+                val name = entry.optString("name").trim()
+                if (id.isEmpty() || name.isEmpty()) null else ArtistCredit(id, name)
+            }
+        }.getOrNull()
+        if (!parsed.isNullOrEmpty()) return parsed
+    }
+    val id = artistId?.takeIf { it.isNotBlank() } ?: return emptyList()
+    val name = artist.trim()
+    return if (name.isEmpty()) emptyList() else listOf(ArtistCredit(id, name))
+}
 
 @Entity(tableName = "playlists")
 data class PlaylistEntity(

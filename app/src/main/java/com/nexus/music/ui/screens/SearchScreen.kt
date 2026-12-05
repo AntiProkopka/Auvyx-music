@@ -16,7 +16,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material3.TextButton
 import com.nexus.music.R
 import com.nexus.music.ui.theme.*
+import com.nexus.music.data.catalog.YouTubeMusicBrowse
 import com.nexus.music.data.soundcloud.SoundCloudRepository
+import com.nexus.music.data.yandex.YandexMusic
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +112,40 @@ fun SearchScreen(vm: AppViewModel) {
         favorites.filter { it.source == "youtube" }.mapNotNull { it.sourceId }.toSet()
     }
 
+    // Catalogue entities are searched only when the matching tab is open, so switching tabs
+    // costs one request per provider instead of three on every keystroke.
+    var entityTab by rememberSaveable { mutableStateOf("tracks") }
+    var yandexArtists by remember { mutableStateOf(emptyList<YandexMusic.Artist>()) }
+    var yandexAlbums by remember { mutableStateOf(emptyList<YandexMusic.Album>()) }
+    var ytArtists by remember { mutableStateOf(emptyList<YouTubeMusicBrowse.ArtistRef>()) }
+    var ytAlbums by remember { mutableStateOf(emptyList<YouTubeMusicBrowse.AlbumRef>()) }
+    var entityLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(query, showYandex, showYouTube, entityTab) {
+        yandexArtists = emptyList()
+        yandexAlbums = emptyList()
+        ytArtists = emptyList()
+        ytAlbums = emptyList()
+        if (query.isBlank() || entityTab == "tracks") return@LaunchedEffect
+        entityLoading = true
+        try {
+            delay(400)
+            if (showYandex) {
+                if (entityTab == "artists") yandexArtists = YandexMusic.searchArtists(query.trim()).artists
+                else yandexAlbums = YandexMusic.searchAlbums(query.trim()).albums
+            }
+            if (showYouTube) {
+                if (entityTab == "artists") ytArtists = YouTubeMusicBrowse.searchArtists(query.trim())
+                else ytAlbums = YouTubeMusicBrowse.searchAlbums(query.trim())
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // A provider that answers nothing simply contributes no rows.
+        } finally {
+            entityLoading = false
+        }
+    }
+
     var artists by remember { mutableStateOf(emptyList<SoundCloudRepository.Artist>()) }
     var albums by remember { mutableStateOf(emptyList<SoundCloudRepository.Release>()) }
     var artistError by remember { mutableStateOf(false) }
@@ -169,6 +205,18 @@ fun SearchScreen(vm: AppViewModel) {
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ExpressiveFilterChip(selected = entityTab == "tracks", onClick = { entityTab = "tracks" },
+                label = { Text("Композиции") })
+            ExpressiveFilterChip(selected = entityTab == "artists", onClick = { entityTab = "artists" },
+                label = { Text("Исполнители") })
+            ExpressiveFilterChip(selected = entityTab == "albums", onClick = { entityTab = "albums" },
+                label = { Text("Альбомы") })
+        }
+
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(160) },
@@ -213,6 +261,7 @@ fun SearchScreen(vm: AppViewModel) {
                     }
                 } else item { EmptyHint("Введи запрос. Поиск одновременно проверит выбранные каталоги.") }
             } else {
+                if (entityTab == "tracks") {
                 if (showLocal) {
                     item {
                         Text(
@@ -306,22 +355,57 @@ fun SearchScreen(vm: AppViewModel) {
                     yandexRows(yandex.first, yandex.second, currentYandex,
                         onPlay = { vm.playYandex(yandex.first.tracks, yandex.first.tracks.indexOf(it), query) })
                 }
-                if (glass) {
+                }
+                if (entityTab == "artists") {
                     val localArtists = if (showLocal) localResults.filter { it.artist.contains(query.trim(), true) }.distinctBy { it.artist.lowercase() } else emptyList()
-                    val localAlbums = if (showLocal) localResults.filter { it.album.contains(query.trim(), true) && AppViewModel.AlbumTarget.from(it) != null }
-                        .distinctBy { it.album.lowercase() to it.artist.lowercase() } else emptyList()
-                    if (localArtists.isNotEmpty() || artists.isNotEmpty() || artistError) item { SearchHeading("Исполнители") }
+                    if (localArtists.isNotEmpty() || artists.isNotEmpty() || yandexArtists.isNotEmpty() ||
+                        ytArtists.isNotEmpty() || artistError) item { SearchHeading("Исполнители") }
                     itemsIndexed(localArtists) { _, track -> TextButton(onClick = { vm.rememberSearch(query); vm.openArtist(track) }) { Text(track.artist) } }
                     itemsIndexed(artists) { _, artist -> TextButton(onClick = {
                         vm.rememberSearch(query)
                         vm.artistTarget.value = AppViewModel.ArtistTarget(artist.name, true, artist.id, null)
-                    }) { Text(artist.name) } }
+                    }) { Text("${artist.name} · SoundCloud") } }
+                    itemsIndexed(yandexArtists) { _, artist -> TextButton(onClick = {
+                        vm.rememberSearch(query)
+                        vm.openYandexArtist(artist.id, artist.name)
+                    }) { Text("${artist.name} · Яндекс Музыка") } }
+                    itemsIndexed(ytArtists) { _, artist -> TextButton(onClick = {
+                        vm.rememberSearch(query)
+                        vm.openYoutubeArtist(artist.id, artist.name)
+                    }) { Text("${artist.name} · YouTube Music") } }
                     if (artistError) item { Text("Поиск исполнителей SoundCloud недоступен", Modifier.padding(horizontal = 16.dp)) }
-                    if (localAlbums.isNotEmpty() || albums.isNotEmpty() || albumError) item { SearchHeading("Альбомы") }
+                    if (entityLoading) item {
+                        Row(Modifier.padding(18.dp)) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+                    }
+                    if (localArtists.isEmpty() && artists.isEmpty() && yandexArtists.isEmpty() &&
+                        ytArtists.isEmpty() && !entityLoading) item { EmptyHint("Исполнители не найдены") }
+                }
+                if (entityTab == "albums") {
+                    val localAlbums = if (showLocal) localResults.filter { it.album.contains(query.trim(), true) && AppViewModel.AlbumTarget.from(it) != null }
+                        .distinctBy { it.album.lowercase() to it.artist.lowercase() } else emptyList()
+                    if (localAlbums.isNotEmpty() || albums.isNotEmpty() || yandexAlbums.isNotEmpty() ||
+                        ytAlbums.isNotEmpty() || albumError) item { SearchHeading("Альбомы") }
                     itemsIndexed(localAlbums) { _, track -> TextButton(onClick = { vm.rememberSearch(query); vm.openAlbum(track) }) { Text(track.album) } }
-                    itemsIndexed(albums) { _, album -> TextButton(onClick = { vm.rememberSearch(query); vm.openRelease(album) }) { Text(album.title) } }
+                    itemsIndexed(albums) { _, album -> TextButton(onClick = { vm.rememberSearch(query); vm.openRelease(album) }) { Text("${album.title} · SoundCloud") } }
+                    itemsIndexed(yandexAlbums) { _, album -> TextButton(onClick = {
+                        vm.rememberSearch(query)
+                        vm.openAlbum(AppViewModel.AlbumTarget.yandex(album.id, album.title, album.artistLine))
+                    }) {
+                        Text(listOfNotNull(album.title, album.artistLine.takeIf { it.isNotBlank() }, album.year?.toString())
+                            .joinToString(" · ") + " · Яндекс Музыка")
+                    } }
+                    itemsIndexed(ytAlbums) { _, album -> TextButton(onClick = {
+                        vm.rememberSearch(query)
+                        vm.openAlbum(AppViewModel.AlbumTarget(album.title, album.artist.orEmpty(), youtubeId = album.id))
+                    }) {
+                        Text(listOfNotNull(album.title, album.artist, album.year).joinToString(" · ") + " · YouTube Music")
+                    } }
                     if (albumError) item { Text("Поиск альбомов SoundCloud недоступен", Modifier.padding(horizontal = 16.dp)) }
-                    if (!showLocal && !showSoundCloud && !showYouTube) item { EmptyHint("Выбери источник поиска") }
+                    if (entityLoading) item {
+                        Row(Modifier.padding(18.dp)) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+                    }
+                    if (localAlbums.isEmpty() && albums.isEmpty() && yandexAlbums.isEmpty() &&
+                        ytAlbums.isEmpty() && !entityLoading) item { EmptyHint("Альбомы не найдены") }
                 }
             }
         }

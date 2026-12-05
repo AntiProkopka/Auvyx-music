@@ -29,6 +29,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun AlbumScreen(vm: AppViewModel, album: AppViewModel.AlbumTarget) {
+    album.yandexId?.let { YandexAlbumPage(vm, it); return }
+    album.youtubeId?.let { YouTubeAlbumPage(vm, it); return }
     val soundCloud = album.soundCloud
     if (soundCloud != null) {
         SoundCloudAlbumScreen(vm, soundCloud)

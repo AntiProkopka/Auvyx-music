@@ -18,7 +18,9 @@ internal data class YouTubeVideo(
     val title: String,
     val channelTitle: String,
     val durationMs: Long,
-    val artwork: String?
+    val artwork: String?,
+    /** YouTube channel that published the video; the artist page browses this id. */
+    val channelId: String? = null
 ) {
     init {
         // A missing duration is tolerated: the catalogue does not always report one, and the
@@ -97,8 +99,16 @@ internal object YouTubeMusicCatalog {
             title = title,
             channelTitle = stream.uploaderName?.trim().orEmpty(),
             durationMs = (stream.duration * 1000L).coerceAtLeast(0L),
-            artwork = highResolutionArtwork(stream.thumbnails.orEmpty(), videoId)
+            artwork = highResolutionArtwork(stream.thumbnails.orEmpty(), videoId),
+            channelId = channelIdOf(stream.uploaderUrl)
         )
+    }
+
+    /** `…/channel/UC…` and `…/@handle` both identify the uploader; only the first one browses. */
+    internal fun channelIdOf(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val segment = url.trimEnd('/').substringAfterLast('/')
+        return segment.takeIf { it.startsWith("UC") && it.length in 24..25 }
     }
 
     /**

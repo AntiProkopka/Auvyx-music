@@ -119,8 +119,7 @@ internal fun ArtworkReflection(bitmap: Bitmap?, modifier: Modifier) {
 }
 
 @Composable
-internal fun HaloArtwork(uri: String?, description: String?, modifier: Modifier) {
-    val bitmap = artworkBitmap(uri)
+internal fun HaloArtwork(uri: String?, description: String?, modifier: Modifier) {    val bitmap = artworkBitmap(uri)
     Box(modifier.padding(10.dp)) {
         ArtworkReflection(bitmap, Modifier.matchParentSize())
         LocalArtworkImage(bitmap, description, Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)))
@@ -154,4 +153,29 @@ internal fun AtmosphericLight(fullPlayer: Boolean) {
             if (local != null) drawRect(local)
         }
     })
+}
+
+/** Artist avatar with the accent halo shared by every provider's artist page. */
+@Composable
+internal fun ArtistAvatarImage(uri: String?, name: String, modifier: Modifier) {
+    val bitmap = artworkBitmap(uri)
+    val color = animateColorAsState(
+        com.nexus.music.ui.components.rememberArtworkAccent(bitmap) ?: Color.Transparent,
+        androidx.compose.animation.core.tween(420), label = "Artist avatar light"
+    )
+    Box(modifier.drawWithCache {
+        val tint = color.value
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = (size.minDimension * .76f).coerceAtLeast(1f)
+        val halo = Brush.radialGradient(
+            0f to tint.copy(alpha = tint.alpha * .62f),
+            .56f to tint.copy(alpha = tint.alpha * .40f),
+            1f to Color.Transparent,
+            center = center,
+            radius = radius
+        )
+        onDrawBehind { if (tint.alpha > 0f) drawCircle(halo, radius, center) }
+    }.padding(10.dp)) {
+        LocalArtworkImage(bitmap, name, Modifier.fillMaxSize().clip(MaterialTheme.shapes.large))
+    }
 }
