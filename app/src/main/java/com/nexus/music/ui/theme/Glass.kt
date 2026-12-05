@@ -109,8 +109,13 @@ internal fun ArtworkReflection(bitmap: Bitmap?, modifier: Modifier) {
     if (bitmap == null || !quality.liveBackdrop || android.os.Build.VERSION.SDK_INT < 31) return
     Image(bitmap.asImageBitmap(), null, modifier
         .alpha(if (quality == GlassQuality.Ultra) .70f else .46f)
-        .blur(if (quality == GlassQuality.Ultra) 22.dp else 14.dp, BlurredEdgeTreatment.Unbounded)
-        .clip(RoundedCornerShape(28.dp)), contentScale = ContentScale.Crop)
+        // The clip has to wrap the blur, not the bitmap. A blur applied after the clip
+        // samples the rounded silhouette and paints the artwork back into the corner
+        // cut-outs, which showed up as a translucent square layer behind the rounded
+        // corners of the full player cover.
+        .clip(RoundedCornerShape(28.dp))
+        .blur(if (quality == GlassQuality.Ultra) 22.dp else 14.dp, BlurredEdgeTreatment.Unbounded),
+        contentScale = ContentScale.Crop)
 }
 
 @Composable
