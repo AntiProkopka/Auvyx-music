@@ -2,6 +2,9 @@ package com.nexus.music.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.music.AppViewModel
 import com.nexus.music.data.db.TrackEntity
@@ -63,3 +66,79 @@ fun trackMenu(
     MenuAction("Добавить в очередь") { vm.player.enqueue(t) },
     MenuAction("Удалить из медиатеки") { vm.deleteTrack(t) }
 )
+
+/**
+ * The track action sheet of the Classic design: cover header, grouped icon rows and one
+ * collapsed group for the rarer actions. It replaces the plain dropdown in the player.
+ */
+@Composable
+internal fun TrackActionSheet(
+    vm: AppViewModel,
+    track: TrackEntity,
+    onDismiss: () -> Unit,
+    onIdentity: () -> Unit,
+    onTools: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var more by remember { mutableStateOf(false) }
+    AuvyxSheet(onDismiss) {
+        SheetHeader(track.artworkUri, track.title, track.artist, overline = "Композиция")
+        SheetAction(com.nexus.music.R.drawable.glass_playlist, "Добавить в плейлист") {
+            onDismiss(); onAddToPlaylist()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_queue_add, "Добавить в очередь") {
+            vm.player.enqueue(track); onDismiss()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_lyrics, "Пропустить и моменты") {
+            onDismiss(); onTools()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_speed_lab, "Версии композиции") {
+            onDismiss(); onTools()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_history, "Статистика и достижения") {
+            onDismiss(); onIdentity()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_profile, "Изменить информацию") {
+            onDismiss(); onTools()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_share, "Связанные композиции") {
+            onDismiss(); onTools()
+        }
+        SheetAction(com.nexus.music.R.drawable.glass_equalizer, "Музыкальные теги") {
+            onDismiss(); onTools()
+        }
+        if (!more) {
+            SheetAction(com.nexus.music.R.drawable.glass_more, "Другие действия") { more = true }
+        } else {
+            SheetCaption("Другие действия")
+            if (track.source in setOf("local", "soundcloud")) {
+                SheetAction(com.nexus.music.R.drawable.glass_artist, "Исполнитель", chevron = false) {
+                    vm.openArtist(track); onDismiss()
+                }
+            }
+            if (AppViewModel.AlbumTarget.from(track) != null) {
+                SheetAction(com.nexus.music.R.drawable.glass_library, "Альбом", chevron = false) {
+                    vm.openAlbum(track); onDismiss()
+                }
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_heartfill,
+                if (track.isFavorite) "Убрать из избранного" else "В избранное", chevron = false) {
+                vm.toggleFavorite(track); onDismiss()
+            }
+            if (OfflineAudio.canSave(track) && track.downloadedPath == null) {
+                SheetAction(com.nexus.music.R.drawable.glass_download, "Сохранить офлайн", chevron = false) {
+                    vm.saveOffline(track); onDismiss()
+                }
+            }
+            if (track.source == "local" && track.downloadedPath != null) {
+                SheetAction(com.nexus.music.R.drawable.glass_download, "Удалить офлайн-копию", chevron = false) {
+                    vm.removeOffline(track); onDismiss()
+                }
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_close, "Удалить из медиатеки", chevron = false) {
+                onDismiss(); onDelete()
+            }
+        }
+    }
+}

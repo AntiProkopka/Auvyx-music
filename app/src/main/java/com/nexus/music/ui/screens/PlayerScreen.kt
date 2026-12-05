@@ -403,75 +403,17 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                 IconButton(enabled = track != null, onClick = { showTrackMenu = true }) {
                     BrandIcon(R.drawable.glass_more, Icons.Default.MoreVert, "Действия с треком")
                 }
-                DropdownMenu(
-                    expanded = showTrackMenu,
-                    onDismissRequest = { showTrackMenu = false },
-                    shape = MaterialTheme.shapes.large,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    if (track?.source in listOf("soundcloud","local")) DropdownMenuItem(text = { Text("Исполнитель") }, onClick = {
-                        track?.let(vm::openArtist)
-                        showTrackMenu = false
-                    })
-                    track?.let { selected ->
-                        val transfer = offlineTransfers[selected.id]
-                        val offlineStatus = when {
-                            transfer != null && transfer.total > 0 ->
-                                "Копирование: ${(100.0 * transfer.bytes / transfer.total).toInt().coerceIn(0, 100)}%"
-                            transfer != null -> "Копирование: ${transfer.bytes / 1024} КБ"
-                            selected.downloadedPath != null -> "Доступен офлайн"
-                            OfflineAudio.canSave(selected) -> "Офлайн-копии нет"
-                            selected.source == "soundcloud" -> "В auvyx офлайн-копии SoundCloud недоступны"
-                            else -> "Офлайн-сохранение недоступно"
-                        }
-                        DropdownMenuItem(text = { Text(offlineStatus) }, enabled = false, onClick = {})
-                        when {
-                            transfer != null -> DropdownMenuItem(
-                                text = { Text("Отменить копирование") }, onClick = { vm.cancelOffline(selected) }
-                            )
-                            selected.downloadedPath != null && selected.source == "local" -> DropdownMenuItem(
-                                text = { Text("Удалить офлайн-копию") }, onClick = { vm.removeOffline(selected); showTrackMenu = false }
-                            )
-                            OfflineAudio.canSave(selected) -> DropdownMenuItem(
-                                text = { Text("Сохранить офлайн") }, onClick = { vm.saveOffline(selected); showTrackMenu = false }
-                            )
-                        }
-                        if (com.nexus.music.AppViewModel.AlbumTarget.from(selected) != null) {
-                            DropdownMenuItem(text = { Text("Альбом") }, onClick = {
-                                vm.openAlbum(selected)
-                                showTrackMenu = false
-                            })
-                        }
-                        DropdownMenuItem(text = { Text("Статистика и достижения") }, onClick = {
-                            identityTrack = selected
-                            showTrackMenu = false
-                        })
-                        DropdownMenuItem(text = { Text("Инструменты трека") }, onClick = {
-                            vm.trackToolsTarget.value = selected
-                            showTrackMenu = false
-                        })
-                        DropdownMenuItem(text = { Text("Удалить из медиатеки") }, onClick = {
-                            deleteTarget = selected
-                            showTrackMenu = false
-                        })
-                    }
-                    DropdownMenuItem(text = { Text("В плейлист…") }, onClick = {
-                        showTrackMenu = false
-                        showPlaylist = true
-                    })
-                    DropdownMenuItem(text = { Text("Играть следующим") }, onClick = {
-                        track?.let(vm.player::playNext)
-                        showTrackMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("Остановить воспроизведение") }, onClick = {
-                        vm.player.stop()
-                        showTrackMenu = false
-                    })
-                    DropdownMenuItem(text = { Text("Добавить в очередь") }, onClick = {
-                        track?.let(vm.player::enqueue)
-                        showTrackMenu = false
-                    })
-                }
+            }
+            if (showTrackMenu && track != null) {
+                com.nexus.music.ui.components.TrackActionSheet(
+                    vm = vm,
+                    track = track,
+                    onDismiss = { showTrackMenu = false },
+                    onIdentity = { identityTrack = track },
+                    onTools = { vm.trackToolsTarget.value = track },
+                    onAddToPlaylist = { showPlaylist = true },
+                    onDelete = { deleteTarget = track }
+                )
             }
         }
 
