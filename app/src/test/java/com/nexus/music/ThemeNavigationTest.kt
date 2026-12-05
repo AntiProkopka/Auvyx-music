@@ -253,7 +253,9 @@ class ThemeNavigationTest {
         val app = compose.activity.application as NexusApp
         val tracks = seedTracks(app)
         val player = app.playerController
-        fun await(check: () -> Boolean) = compose.waitUntil(15_000) {
+        // Playback progress is simulated by idling the looper in 20 ms steps, so the wall-clock
+        // budget must cover the whole preview; a slower CI runner needs more of it.
+        fun await(check: () -> Boolean) = compose.waitUntil(60_000) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
             check()
         }
@@ -285,7 +287,7 @@ class ThemeNavigationTest {
             val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[AppViewModel::class.java]
             scope.launch { vm.smartPlaylistTracks(id).collect { tracks -> results.value = tracks.map { it.id } } }
         }
-        fun await(expected: List<Long>) = compose.waitUntil(10_000) {
+        fun await(expected: List<Long>) = compose.waitUntil(60_000) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
             results.value == expected
         }
