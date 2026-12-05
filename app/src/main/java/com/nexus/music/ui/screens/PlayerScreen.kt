@@ -316,12 +316,22 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
                 val artworkSize = minOf(maxWidth * artworkWidthFraction, maxHeight, if (glass) 326.dp else maxWidth)
+                val coverShape = RoundedCornerShape(if (style == "classic") 28.dp else 30.dp)
                 if (glass) ArtworkReflection(artwork, Modifier.size(artworkSize))
                 Box(
+                    // The clip comes before the shared-element modifier so the transition layer is
+                    // rounded too, and the placeholder brush is drawn with the same shape instead of
+                    // relying on the clip alone. Together they stop the square backing that used to
+                    // show through behind the artwork's corners.
                     modifier = Modifier.size(artworkSize).then(if (glass) Modifier.onGloballyPositioned {
                         lamp.value = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
-                    } else Modifier).aspectRatio(1f).sharedCover().clip(RoundedCornerShape(if (style == "classic") 28.dp else 30.dp))
-                        .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.tertiaryContainer))),
+                    } else Modifier).aspectRatio(1f)
+                        .clip(coverShape)
+                        .background(
+                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.tertiaryContainer)),
+                            shape = coverShape
+                        )
+                        .sharedCover(),
                     contentAlignment = Alignment.Center
                 ) {
                     val artModifier = Modifier.fillMaxSize()

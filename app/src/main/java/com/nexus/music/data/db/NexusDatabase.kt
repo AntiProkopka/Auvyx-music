@@ -27,9 +27,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListeningSpan::class,
         SoundVersion::class,
         SoundSchedule::class,
-        ArtistLink::class
+        ArtistLink::class,
+        SpotifyLink::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -44,12 +45,33 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun soundVersions(): SoundVersionDao
     abstract fun soundSchedules(): SoundScheduleDao
     abstract fun artistLinks(): ArtistLinksDao
+    abstract fun spotifyLinks(): SpotifyLinkDao
     companion object {
         fun create(context: Context): NexusDatabase =
             Room.databaseBuilder(context.applicationContext, NexusDatabase::class.java, "nexus.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .build()
+
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Confirmed Spotify -> YouTube Music correspondences. Existing user data is
+                // untouched: this is a new table only.
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `spotify_links` (" +
+                        "`spotifyId` TEXT NOT NULL, " +
+                        "`youtubeVideoId` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, " +
+                        "`album` TEXT NOT NULL, " +
+                        "`durationMs` INTEGER NOT NULL, " +
+                        "`artworkUri` TEXT, " +
+                        "`confirmedAt` INTEGER NOT NULL, " +
+                        "`manual` INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(`spotifyId`))"
+                )
+            }
+        }
 
         internal val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {

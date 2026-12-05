@@ -57,6 +57,23 @@ internal object NativeCatalog {
         sourceUrl = "https://music.yandex.ru/track/${entry.id}"
     )
 
+    /**
+     * A Spotify entry keeps Spotify's metadata and identity, while its audio is the matched
+     * YouTube Music recording. The URI therefore points at the YouTube video, not at Spotify.
+     */
+    fun spotify(link: com.nexus.music.data.db.SpotifyLink): TrackEntity = TrackEntity(
+        uri = "auvyx-yt://track/${link.youtubeVideoId}",
+        title = link.title,
+        artist = link.artist,
+        album = link.album,
+        durationMs = link.durationMs,
+        addedAt = System.currentTimeMillis(),
+        artworkUri = link.artworkUri,
+        source = "spotify",
+        sourceId = link.spotifyId,
+        sourceUrl = "https://open.spotify.com/track/${link.spotifyId}"
+    )
+
     suspend fun persistYouTube(db: NexusDatabase, entry: YouTubeVideo): TrackEntity = db.withTransaction {        val dao = db.trackDao()
         val candidate = youtube(entry)
         dao.insertOrIgnore(candidate)

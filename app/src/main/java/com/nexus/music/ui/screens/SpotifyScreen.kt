@@ -110,7 +110,7 @@ internal fun SpotifyScreen(session: SpotifySession, query: String, onClose: () -
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row {
             if (page != null) TextButton(onClick = { back() }) { Text("Назад") }
-            if (token != null) TextButton(onClick = { session.token = null }) { Text("Выйти из Spotify") }
+            if (token != null) TextButton(onClick = { session.token = null; com.nexus.music.data.spotify.SpotifyAuth.token = null }) { Text("Выйти из Spotify") }
         }
         if (token == null) {
             if (clientId.isBlank()) {
@@ -124,6 +124,8 @@ internal fun SpotifyScreen(session: SpotifySession, query: String, onClose: () -
                 scope.launch {
                     try {
                         session.token = SpotifyWebApi.authorize(clientId.trim(), uriHandler::openUri)
+                    // The catalogue search shares the same session token.
+                    com.nexus.music.data.spotify.SpotifyAuth.token = session.token
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

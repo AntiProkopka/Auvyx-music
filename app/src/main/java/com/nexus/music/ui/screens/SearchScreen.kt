@@ -72,7 +72,7 @@ fun SearchScreen(vm: AppViewModel) {
     var savedSource by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val source = savedSource.takeIf { it in setOf("local", "soundcloud", "youtube", "yandex") } ?: "all"
+    val source = savedSource.takeIf { it in setOf("local", "soundcloud", "youtube", "yandex", "spotify") } ?: "all"
     val localResults by vm.searchResults.collectAsStateWithLifecycle()
     val cloudResults by vm.soundCloudResults.collectAsStateWithLifecycle()
     val cloudLoading by vm.soundCloudLoading.collectAsStateWithLifecycle()
@@ -94,6 +94,7 @@ fun SearchScreen(vm: AppViewModel) {
     var cloudEnabled by rememberSaveable { mutableStateOf(true) }
     var youtubeEnabled by rememberSaveable { mutableStateOf(true) }
     var yandexEnabled by rememberSaveable { mutableStateOf(true) }
+    var spotifyEnabled by rememberSaveable { mutableStateOf(true) }
     val queries by vm.queries.collectAsStateWithLifecycle()
     val opened by vm.searchTracks.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -101,8 +102,10 @@ fun SearchScreen(vm: AppViewModel) {
     val showSoundCloud = if (glass) cloudEnabled else source == "all" || source == "soundcloud"
     val showYouTube = if (glass) youtubeEnabled else source == "all" || source == "youtube"
     val showYandex = if (glass) yandexEnabled else source == "all" || source == "yandex"
+    val showSpotify = if (glass) spotifyEnabled else source == "all" || source == "spotify"
     val youtube = if (showYouTube && query.isNotBlank()) rememberYouTubeResults(query.trim()) else null
     val yandex = if (showYandex && query.isNotBlank()) rememberYandexResults(query.trim()) else null
+    val spotify = if (showSpotify && query.isNotBlank()) rememberSpotifyResults(query.trim()) else null
     val savedYouTube = remember(knownTracks) {
         knownTracks.filter { it.source == "youtube" }.mapNotNull { it.sourceId }.toSet()
     }
@@ -160,12 +163,15 @@ fun SearchScreen(vm: AppViewModel) {
                     logo = true, brandTint = Color(0xFFFF0000), iconSize = 20.dp) { youtubeEnabled = it }
                 SourceToggle(yandexEnabled, "Яндекс Музыка", R.drawable.platform_yandex,
                     logo = true, brandTint = Color(0xFFFFBC0D), iconSize = 24.dp) { yandexEnabled = it }
+                SourceToggle(spotifyEnabled, "Spotify", R.drawable.platform_spotify,
+                    logo = true, brandTint = Color(0xFF1ED760), iconSize = 22.dp) { spotifyEnabled = it }
             } else {
             ExpressiveFilterChip(selected = source == "all", onClick = { savedSource = "all" }, label = { Text("Все") })
             ExpressiveFilterChip(selected = source == "local", onClick = { savedSource = "local" }, label = { Text("На устройстве") })
             ExpressiveFilterChip(selected = source == "soundcloud", onClick = { savedSource = "soundcloud" }, label = { Text("SoundCloud") })
             ExpressiveFilterChip(selected = showYouTube, onClick = { savedSource = "youtube" }, label = { Text("YouTube") })
             ExpressiveFilterChip(selected = source == "yandex", onClick = { savedSource = "yandex" }, label = { Text("Яндекс") })
+            ExpressiveFilterChip(selected = source == "spotify", onClick = { savedSource = "spotify" }, label = { Text("Spotify") })
             }
         }
 
@@ -306,6 +312,13 @@ fun SearchScreen(vm: AppViewModel) {
                     yandexRows(yandex.first, yandex.second, currentYandex,
                         onPlay = { vm.playYandex(yandex.first.tracks, yandex.first.tracks.indexOf(it), query) })
                 }
+                if (spotify != null) {
+                    val currentSpotify = knownTracks.firstOrNull {
+                        it.source == "spotify" && current.mediaId == it.id.toString()
+                    }?.sourceId
+                    spotifyRows(spotify.first, spotify.second, currentSpotify,
+                        onPlay = { vm.playSpotify(it) })
+                }
                 if (glass) {
                     val localArtists = if (showLocal) localResults.filter { it.artist.contains(query.trim(), true) }.distinctBy { it.artist.lowercase() } else emptyList()
                     val localAlbums = if (showLocal) localResults.filter { it.album.contains(query.trim(), true) && AppViewModel.AlbumTarget.from(it) != null }
@@ -340,6 +353,7 @@ fun SearchScreen(vm: AppViewModel) {
             onDismiss = { pendingYouTube = null }
         )
     }
+    SpotifyChoiceDialog(vm)
     selectedYouTube?.let { video ->
         YouTubeVideoDetails(
             video = video,

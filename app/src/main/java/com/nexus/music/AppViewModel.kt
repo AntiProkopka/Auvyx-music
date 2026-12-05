@@ -570,6 +570,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var yandexQueueJob: Job? = null
 
+    /** Pending "which recording did you mean" choice for a Spotify track. */
+    internal data class SpotifyChoice(
+        val track: com.nexus.music.data.spotify.SpotifyCatalog.Track,
+        val result: com.nexus.music.data.spotify.MatchResult
+    )
+
+    internal val spotifyChoice = kotlinx.coroutines.flow.MutableStateFlow<SpotifyChoice?>(null)
+
+    /**
+     * Plays a Spotify catalogue entry through the YouTube Music backend.
+     *
+     * A confirmed correspondence plays immediately; an unclear one is handed back to the UI so the
+     * user picks the recording instead of the app guessing.
+     */
+    internal fun playSpotify(track: com.nexus.music.data.spotify.SpotifyCatalog.Track) {
+        viewModelScope.launch {
+            when (val outcome = com.nexus.music.data.spotify.SpotifySource.resolve(db, track)) {
+                is com.nexus.music.data.spotify.MatchOutcome.Matched ->
+                    playSpotifyLink(track, outcome.link)
+                is com.nexus.music.data.spotify.MatchOutcome.Choose ->
+                    spotifyChoice.value = SpotifyChoice(track, outcome.result)
+                is com.nexus.music.data.spotify.MatchOutcome.Missing ->
+                    messages.tryEmit("В YouTube Music нет подходящей записи: ${outcome.reason}")
+                is com.nexus.music.data.spotify.MatchOutcome.Failed ->
+                    messages.tryEmit(outcome.reason)
+            }
+        }
+    }
+
+    internal fun chooseSpotify(candidate: com.nexus.music.data.spotify.MatchCandidate) {
+        val pending = spotifyChoice.value ?: return
+        spotifyChoice.value = null
+        viewModelScope.launch {
+            val link = com.nexus.music.data.spotify.SpotifySource.confirm(db, pending.track, candidate)
+            playSpotifyLink(pending.track, link)
+        }
+    }
+
+    internal fun dismissSpotifyChoice() {
+        spotifyChoice.value = null
+    }
+
+    private suspend fun playSpotifyLink(
+        track: com.nexus.music.data.spotify.SpotifyCatalog.Track,
+        link: com.nexus.music.data.db.SpotifyLink
+    ) {
+        try {
+            val saved = ensureCatalog(NativeCatalog.spotify(link))
+            player.playTrack(saved)
+            settings.rememberSearch(track.title, saved.uri)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            messages.tryEmit("Не удалось воспроизвести трек Spotify")
+        }
+    }
+
     /** Plays Yandex Music results through the shared catalogue and the single audio engine. */
     internal fun playYandex(tracks: List<YandexMusic.Track>, index: Int, search: String? = null) {
         if (tracks.getOrNull(index) == null) return

@@ -123,7 +123,9 @@ class ThemeNavigationTest {
         val results = compose.onNodeWithTag("search-results").fetchSemanticsNode().boundsInRoot
         val dock = compose.onNodeWithTag("bottom-dock").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue("Search must draw behind the dock", results.bottom >= dock.bottom && results.top < dock.top)
-        compose.onNodeWithText("Spotify").assertDoesNotExist()
+        // Spotify used to be a hidden remote-control tab. It is now a real catalogue source, so
+        // the source toggle must be present instead of absent.
+        compose.onNodeWithText("Spotify").assertExists()
         compose.onNodeWithText("YouTube Music").assertDoesNotExist()
         compose.onNodeWithTag("nav-library").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.onNodeWithText("Офлайн").assertExists()

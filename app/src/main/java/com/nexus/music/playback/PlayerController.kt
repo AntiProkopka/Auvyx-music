@@ -630,14 +630,16 @@ class PlayerController internal constructor(
             Uri.parse(track.replacementAudioUri)
         } else if (track.source == "moment") {
             Uri.parse(requireNotNull(track.momentAudioUri))
-        } else if (track.source in setOf("spotify", "youtube", "yandex")) {
-            val scheme = when (track.source) {
-                "spotify" -> "auvyx-spotify"
-                "yandex" -> "auvyx-ya"
-                else -> "auvyx-yt"
-            }
+        } else if (track.source == "spotify") {
+            // Metadata is Spotify's, but the audio is the matched YouTube Music recording, so the
+            // video id is taken from the stored URI and resolved by the YouTube backend.
+            val videoId = track.uri.substringAfterLast('/').substringBefore('?')
+            Uri.Builder().scheme("auvyx-yt").authority("track").appendPath(videoId)
+                .appendQueryParameter("duration", track.durationMs.toString()).build()
+        } else if (track.source in setOf("youtube", "yandex")) {
+            val scheme = if (track.source == "yandex") "auvyx-ya" else "auvyx-yt"
             Uri.Builder().scheme(scheme).authority("track").appendPath(track.sourceId)
-                .appendQueryParameter("duration", (if (track.source == "spotify" && track.uri.startsWith("https:")) 0L else track.durationMs).toString()).build()
+                .appendQueryParameter("duration", track.durationMs.toString()).build()
         } else if (track.source == "soundcloud") {
             Uri.Builder()
                 .scheme("auvyx-sc")

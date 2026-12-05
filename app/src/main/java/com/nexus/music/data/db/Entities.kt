@@ -97,6 +97,9 @@ internal val TrackEntity.hasPlayableSource: Boolean
         // item, so a stored address can never go stale. Each keeps its own id validation.
         (source == "youtube" && isYouTubeVideoId(sourceId)) ||
         (source == "yandex" && isYandexTrackId(sourceId)) ||
+        // Spotify carries Spotify metadata, but its audio is the matched YouTube recording, so
+        // the URI must hold a well-formed video id.
+        (source == "spotify" && isYouTubeVideoId(uri.substringAfterLast('/').substringBefore('?'))) ||
         (source == "moment" &&
         momentSourceId != null && momentStartMs != null && momentEndMs != null &&
         momentStartMs >= 0L && momentEndMs > momentStartMs &&

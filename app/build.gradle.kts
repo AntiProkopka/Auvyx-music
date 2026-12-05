@@ -30,8 +30,8 @@ android {
         applicationId = "com.nexus.music"
         minSdk = 29
         targetSdk = 34
-        versionCode = 21
-        versionName = "Alpha 2.2"
+        versionCode = 22
+        versionName = "Alpha 2.3"
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
     }
 
