@@ -83,35 +83,37 @@ internal fun TrackActionSheet(
 ) {
     var more by remember { mutableStateOf(false) }
     AuvyxSheet(onDismiss) {
-        SheetHeader(track.artworkUri, track.title, track.artist, overline = "Композиция")
-        SheetAction(com.nexus.music.R.drawable.glass_playlist, "Добавить в плейлист") {
-            onDismiss(); onAddToPlaylist()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_queue_add, "Добавить в очередь") {
-            vm.player.enqueue(track); onDismiss()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_lyrics, "Пропустить и моменты") {
-            onDismiss(); onTools()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_speed_lab, "Версии композиции") {
-            onDismiss(); onTools()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_history, "Статистика и достижения") {
-            onDismiss(); onIdentity()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_profile, "Изменить информацию") {
-            onDismiss(); onTools()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_share, "Связанные композиции") {
-            onDismiss(); onTools()
-        }
-        SheetAction(com.nexus.music.R.drawable.glass_equalizer, "Музыкальные теги") {
-            onDismiss(); onTools()
-        }
         if (!more) {
+            SheetTitle("Композиция")
+            SheetHeader(track.artworkUri, track.title, track.artist)
+            SheetAction(com.nexus.music.R.drawable.glass_plus, "Добавить в плейлист") {
+                onDismiss(); onAddToPlaylist()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_queue_add, "Добавить в очередь") {
+                vm.player.enqueue(track); onDismiss()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_lyrics, "Пропуски и моменты") {
+                onDismiss(); onTools()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_speed_lab, "Версии композиции") {
+                onDismiss(); onTools()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_history, "Статистика и достижения") {
+                onDismiss(); onIdentity()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_profile, "Изменить информацию") {
+                onDismiss(); onTools()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_share, "Связанные композиции") {
+                onDismiss(); onTools()
+            }
+            SheetAction(com.nexus.music.R.drawable.glass_equalizer, "Музыкальные теги") {
+                onDismiss(); onTools()
+            }
             SheetAction(com.nexus.music.R.drawable.glass_more, "Другие действия") { more = true }
         } else {
-            SheetCaption("Другие действия")
+            SheetSubHeader("Другие действия") { more = false }
+            SheetHeader(track.artworkUri, track.title, track.artist)
             if (track.source in setOf("local", "soundcloud")) {
                 SheetAction(com.nexus.music.R.drawable.glass_artist, "Исполнитель", chevron = false) {
                     vm.openArtist(track); onDismiss()

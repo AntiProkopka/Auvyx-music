@@ -314,16 +314,16 @@ class ThemeNavigationTest {
         val list = compose.onNodeWithTag("fragment-list")
         mountEditor(moment)
         compose.waitUntil(5000) { compose.onAllNodesWithTag("fragment-list").fetchSemanticsNodes().isNotEmpty() }
-        list.performScrollToNode(hasText("Название"))
-        compose.onNodeWithText("Название").performTextReplacement("Updated moment")
+        list.performScrollToNode(hasText("Название момента"))
+        compose.onNodeWithText("Название момента").performTextReplacement("Updated moment")
         val thumbs = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress)).fetchSemanticsNodes()
         org.junit.Assert.assertEquals(2, thumbs.size)
         compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[0].performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.SetProgress
         ) { it(2000f) }
         compose.onNodeWithText("Updated moment").assertExists()
-        list.performScrollToNode(hasText("Сохранить"))
-        compose.onNodeWithText("Сохранить").assertIsEnabled().performClick()
+        list.performScrollToNode(hasText("Сохранить момент"))
+        compose.onNodeWithText("Сохранить момент").assertIsEnabled().performClick()
         compose.waitUntil(5000) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
             kotlinx.coroutines.runBlocking { app.database.trackTools().momentById(moment.id) }?.name == "Updated moment"
@@ -333,7 +333,7 @@ class ThemeNavigationTest {
         compose.activityRule.scenario.recreate()
         mountEditor(requireNotNull(stored))
         compose.waitUntil(5000) { compose.onAllNodesWithTag("fragment-list").fetchSemanticsNodes().isNotEmpty() }
-        list.performScrollToNode(hasText("Название"))
+        list.performScrollToNode(hasText("Название момента"))
         compose.onNodeWithText("Updated moment").assertExists()
         kotlinx.coroutines.runBlocking {
             app.database.trackTools().deleteMoment(stored)

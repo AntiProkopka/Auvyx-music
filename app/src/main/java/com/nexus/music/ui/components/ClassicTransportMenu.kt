@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
@@ -124,17 +125,37 @@ private fun AnchoredTransportMenu(
 
 @Composable
 internal fun TransportMenuItem(title: String, subtitle: String, selected: Boolean = false,
-    enabled: Boolean = true, onClick: () -> Unit) {
+    enabled: Boolean = true, icon: Int? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
         .background(if (selected) colors.primary.copy(alpha = .14f) else Color.Transparent)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        icon?.let {
+            Icon(painterResource(it), null, Modifier.size(20.dp),
+                tint = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall,
                 color = if (!enabled) colors.onSurface.copy(alpha = .38f) else colors.onSurface)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         if (selected) Text("✓", color = colors.primary)
+    }
+}
+
+/** Footer row of the transport menu: a divider and one action with a trailing glyph. */
+@Composable
+internal fun TransportMenuFooter(label: String, icon: Int, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    HorizontalDivider(color = colors.onSurface.copy(alpha = .10f),
+        modifier = Modifier.padding(vertical = 4.dp))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
     }
 }

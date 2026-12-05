@@ -1,6 +1,11 @@
 package com.nexus.music.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
@@ -202,50 +207,107 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
     }
 
     val listState = rememberLazyListState()
-    ToolList(Tool.Fragments.label, close, listState, Modifier.testTag("fragment-list")) {
+    var momentSheet by remember { mutableStateOf<TrackMoment?>(null) }
+    ToolPage(close, Modifier.testTag("fragment-list")) {
         item(key = "fragment-header") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close, modifier = Modifier.size(40.dp)) {
+                    Icon(painterResource(com.nexus.music.R.drawable.glass_back), "Назад",
+                        Modifier.size(20.dp))
+                }
+                Text("Фрагменты", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        item(key = "fragment-track") { TrackRangeHeader(track) }
+        item(key = "fragment-modes") {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 listOf(false to "Пропуск", true to "Момент").forEach { (mode, label) ->
-                    FilterChip(selected = moments == mode, onClick = {
-                        if (moments != mode) {
-                            vm.player.stopRangePreview(id)
-                            moments = mode
-                            draft = RangeDraft()
-                            error = null
-                        }
-                    }, label = { Text(label) })
+                    val selected = moments == mode
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(50))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .26f)
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
+                            .clickable {
+                                if (moments != mode) {
+                                    vm.player.stopRangePreview(id)
+                                    moments = mode
+                                    draft = RangeDraft()
+                                    error = null
+                                }
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            TrackRangeHeader(track)
+        }
+        item(key = "fragment-section") {
+            Text("Выбери участок", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val value = draft
         if (duration != null) item(key = "fragment-editor") {
             val first = start.coerceIn(0L, duration - 1)
             val last = end.coerceIn(first + 1, duration)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TrackRangePicker(duration, first,
-                    if (moments && point) null else last, onChange = { first, last ->
-                        vm.player.stopRangePreview(id)
-                        start = first
-                        end = last
-                    })
-                if (moments) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Точечная закладка", Modifier.weight(1f))
-                    Switch(point, { selected ->
-                        vm.player.stopRangePreview(id)
-                        point = selected
-                        if (!selected && end <= start + 1) end = (start + 10_000).coerceAtMost(duration)
-                    })
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp)
+                ) {
+                    TrackRangePicker(duration, first,
+                        if (moments && point) null else last, onChange = { a, b ->
+                            vm.player.stopRangePreview(id)
+                            start = a
+                            end = b
+                        })
                 }
-                TextButton(enabled = canEdit && !(moments && point), onClick = {
-                    if (preview?.id == id) vm.player.stopRangePreview(id)
-                    else vm.player.previewRange(track, id, first, last)
-                }) { Text(if (preview?.id == id) "Остановить" else "Прослушать фрагмент") }
-                if (moments) OutlinedTextField(name, { name = it.take(120) }, label = { Text("Название") }, singleLine = true)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Row {
-                    TextButton(onClick = { select(RangeDraft(), 0L, null) }) { Text("Новый") }
-                    TextButton(enabled = canEdit, onClick = {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RangeValueField("Начало", formatTime(first), Modifier.weight(1f))
+                    RangeValueField("Конец", formatTime(last), Modifier.weight(1f))
+                }
+                if (moments) {
+                    OutlinedTextField(name, { name = it.take(120) },
+                        label = { Text("Название момента") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Точечная закладка", Modifier.weight(1f))
+                        Switch(point, { selected ->
+                            vm.player.stopRangePreview(id)
+                            point = selected
+                            if (!selected && end <= start + 1) end = (start + 10_000).coerceAtMost(duration)
+                        })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        enabled = canEdit && !(moments && point),
+                        onClick = {
+                            if (preview?.id == id) vm.player.stopRangePreview(id)
+                            else vm.player.previewRange(track, id, first, last)
+                        }
+                    ) { Text(if (preview?.id == id) "Остановить" else "Прослушать") }
+                    OutlinedButton(enabled = canEdit, onClick = { select(RangeDraft(), 0L, null) }) {
+                        Text("Новый")
+                    }
+                }
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    enabled = canEdit,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
                         val momentEnd = if (point) null else last
                         val next = if (moments) null else SkipRange(track.id, first, last, "", value.range?.enabled ?: true)
                         val problem = runCatching {
@@ -256,13 +318,25 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
                         }.exceptionOrNull()
                         if (problem != null) error = problem.message
                         else vm.saveTrackTools {
-                            if (next != null) vm.trackTools.replaceRange(value.range, next)
-                            else vm.trackTools.putMoment(TrackMoment(value.momentId, track.id, first, momentEnd,
-                                name.trim().ifBlank { "Момент" }, value.moment?.createdAt ?: System.currentTimeMillis(),
-                                value.moment?.restrictPlayback == true && momentEnd != null))
+                            if (next != null) {
+                                vm.trackTools.replaceRange(value.range, next)
+                            } else {
+                                val savedMoment = TrackMoment(
+                                    value.momentId, track.id, first, momentEnd,
+                                    name.trim().ifBlank { "Момент" },
+                                    value.moment?.createdAt ?: System.currentTimeMillis(),
+                                    value.moment?.restrictPlayback == true && momentEnd != null
+                                )
+                                vm.trackTools.putMoment(savedMoment)
+                                if (momentEnd != null) momentSheet = savedMoment
+                            }
                             select(RangeDraft(), first, last)
                         }
-                    }) { Text("Сохранить") }
+                    }
+                ) {
+                    Icon(painterResource(com.nexus.music.R.drawable.glass_check), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (moments) "Сохранить момент" else "Сохранить пропуск")
                 }
             }
         }
@@ -276,29 +350,54 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
             }
             if (activeMoment?.trackId == track.id) TextButton(onClick = vm.player::stopMoment) { Text("Закончить повтор момента") }
         }
-        if (moments) items(saved, key = { "saved-moment:${it.id}" }) { row ->
-            Text(row.name)
-            Text(mark(row.startMs, row.endMs), style = MaterialTheme.typography.bodySmall)
-            if (row.endMs != null && track.source != "moment") TextButton(onClick = { vm.saveFavoriteMoment(track, row) }) { Text("В избранное как композицию") }
-            if (row.endMs != null) TextButton(enabled = canEdit || row.restrictPlayback, onClick = { vm.saveTrackTools {
-                if (row.restrictPlayback) vm.trackTools.clearMomentRestriction(track.id)
-                else vm.trackTools.restrictToMoment(row)
-            } }) { Text(if (row.restrictPlayback) "Восстановить весь трек" else "Играть только этот момент") }
-            Row {
-                TextButton(enabled = canEdit, onClick = { vm.player.playMoment(track, row, false); close() }) { Text("Играть") }
-                if (row.endMs != null) TextButton(enabled = canEdit, onClick = { vm.player.playMoment(track, row, true); close() }) { Text("Повторять") }
-                TextButton(enabled = canEdit, onClick = { select(RangeDraft(moment = row), row.startMs, row.endMs); listState.requestScrollToItem(0) }) { Text("Изменить") }
-                TextButton(onClick = { vm.saveTrackTools {
-                    if (activeMoment?.id == row.id) vm.player.stopMoment()
-                    vm.trackTools.deleteMoment(row)
-                } }) { Text("Удалить") }
+        if (moments) {
+            item(key = "saved-moments-title") {
+                Text("Сохранённые моменты", style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            if (saved.isEmpty()) item(key = "saved-moments-empty") {
+                Text("Название для момента не требуется",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(saved, key = { "saved-moment:${it.id}" }) { row ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(com.nexus.music.R.drawable.glass_history), null,
+                            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(row.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(mark(row.startMs, row.endMs), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (row.restrictPlayback) Text("момент", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(enabled = canEdit, onClick = { vm.player.playMoment(track, row, false); close() }) { Text("Играть") }
+                        TextButton(enabled = canEdit, onClick = { select(RangeDraft(moment = row), row.startMs, row.endMs); listState.requestScrollToItem(0) }) { Text("Изменить") }
+                        TextButton(onClick = { vm.saveTrackTools {
+                            if (activeMoment?.id == row.id) vm.player.stopMoment()
+                            vm.trackTools.deleteMoment(row)
+                        } }) { Text("Удалить") }
+                    }
+                }
             }
         } else items(ranges, key = { "${it.startMs}:${it.endMs}" }) { row ->
-            Text(mark(row.startMs, row.endMs), style = MaterialTheme.typography.bodySmall)
-            Row {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(mark(row.startMs, row.endMs), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium)
                 TextButton(enabled = canEdit, onClick = { select(RangeDraft(range = row), row.startMs, row.endMs); listState.requestScrollToItem(0) }) { Text("Изменить") }
                 TextButton(onClick = { vm.saveTrackTools { vm.trackTools.deleteRange(row) } }) { Text("Удалить") }
-                Spacer(Modifier.weight(1f))
                 Switch(row.enabled, enabled = canEdit, onCheckedChange = { enabled ->
                     val next = row.copy(enabled = enabled)
                     vm.saveTrackTools {
@@ -309,6 +408,45 @@ internal fun RangeDialog(vm: AppViewModel, track: TrackEntity, initialMoment: Tr
                     }
                 })
             }
+        }
+    }
+    momentSheet?.let { saved ->
+        MomentActionsSheet(
+            vm = vm,
+            track = track,
+            moment = saved,
+            onDismiss = { momentSheet = null }
+        )
+    }
+}
+
+@Composable
+private fun RangeValueField(label: String, value: String, modifier: Modifier) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** Full-height page used by the fragment editor, matching the design's screen layout. */
+@Composable
+internal fun ToolPage(close: () -> Unit, modifier: Modifier = Modifier,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = close,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding().then(modifier),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content
+            )
         }
     }
 }

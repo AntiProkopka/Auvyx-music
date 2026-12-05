@@ -78,6 +78,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.shape.CircleShape
+import com.nexus.music.ui.components.TransportMenuFooter
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.MusicNote
@@ -431,16 +436,27 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
             ) { close ->
                 var configuring by remember { mutableStateOf(false) }
                 if (!configuring) {
-                    Text("Перемешивание", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
-                    TransportMenuItem("Обычное", "Случайный порядок", !shufflePreferences.adaptive) {
+                    Text("Перемешивание", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+                    TransportMenuItem("Обычное", "Случайный порядок", !shufflePreferences.adaptive,
+                        icon = R.drawable.glass_shuffle) {
                         vm.setShufflePreferences(shufflePreferences.copy(adaptive = false)); close()
                     }
-                    TransportMenuItem("Adaptive Shuffle", "Умный порядок", shufflePreferences.adaptive) {
+                    TransportMenuItem("Adaptive Shuffle", "Умный порядок", shufflePreferences.adaptive,
+                        icon = R.drawable.glass_speed_lab) {
                         vm.setShufflePreferences(shufflePreferences.copy(adaptive = true)); close()
                     }
-                    TextButton(onClick = { configuring = true }) { Text("Настроить Adaptive Shuffle") }
+                    TransportMenuFooter("Настроить Adaptive Shuffle", R.drawable.glass_equalizer) {
+                        configuring = true
+                    }
                 } else {
-                    Text("Adaptive Shuffle", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { configuring = false }, modifier = Modifier.size(36.dp)) {
+                            BrandIcon(R.drawable.glass_back, Icons.Default.KeyboardArrowLeft, "Назад",
+                                modifier = Modifier.size(18.dp))
+                        }
+                        Text("Adaptive Shuffle", style = MaterialTheme.typography.titleMedium)
+                    }
                     listOf(ShuffleBias.Balanced to "Сбалансированно", ShuffleBias.Rare to "Редко слушаемые",
                         ShuffleBias.Familiar to "Знакомая музыка").forEach { (bias, title) ->
                         TransportMenuItem(title, "Приоритет треков", shufflePreferences.bias == bias) {
@@ -455,7 +471,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                         Text("Реже недавние треки", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Switch(shufflePreferences.avoidRecent, { vm.setShufflePreferences(shufflePreferences.copy(avoidRecent = it)) })
                     }
-                    TextButton(onClick = close) { Text("Готово") }
+                    TransportMenuFooter("Готово", R.drawable.glass_check) { close() }
                 }
             }
             IconButton(onClick = { vm.player.previous() }) { BrandIcon(R.drawable.glass_previous, Icons.Default.SkipPrevious, contentDescription = "Предыдущий", modifier = Modifier.size(36.dp)) }
@@ -487,29 +503,60 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                 var choosingCount by remember { mutableStateOf(false) }
                 var count by remember { mutableIntStateOf(finiteRepeat?.total ?: 3) }
                 if (!choosingCount) {
-                    Text("Повтор", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
+                    Text("Повтор", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
                     listOf(Triple(Player.REPEAT_MODE_OFF, "Без повтора", "Обычное воспроизведение"),
                         Triple(Player.REPEAT_MODE_ALL, "Повтор очереди", "Вся очередь по кругу"),
                         Triple(Player.REPEAT_MODE_ONE, "Повтор трека", "Бесконечно")).forEach { (mode, title, description) ->
-                        TransportMenuItem(title, description, finiteRepeat == null && s.repeatMode == mode) {
+                        TransportMenuItem(title, description, finiteRepeat == null && s.repeatMode == mode,
+                            icon = when (mode) {
+                                Player.REPEAT_MODE_ALL -> R.drawable.glass_queue
+                                Player.REPEAT_MODE_ONE -> R.drawable.glass_repeatone
+                                else -> R.drawable.glass_repeat
+                            }) {
                             vm.player.setRepeatMode(mode); close()
                         }
                     }
                     TransportMenuItem("Smart Repeat", "Конечное число повторов", finiteRepeat != null,
-                        enabled = s.durationMs > 0) { choosingCount = true }
+                        enabled = s.durationMs > 0, icon = R.drawable.glass_history) { choosingCount = true }
                 } else {
-                    Text("Smart Repeat", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
-                    Text("Всего воспроизведений", style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { count = (count - 1).coerceAtLeast(2) }, enabled = count > 2) { Text("−") }
-                        Text("$count", style = MaterialTheme.typography.headlineLarge)
-                        TextButton(onClick = { count = (count + 1).coerceAtMost(99) }, enabled = count < 99) { Text("+") }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { choosingCount = false }, modifier = Modifier.size(36.dp)) {
+                            BrandIcon(R.drawable.glass_back, Icons.Default.KeyboardArrowLeft, "Назад",
+                                modifier = Modifier.size(18.dp))
+                        }
+                        Text("Smart Repeat", style = MaterialTheme.typography.titleMedium)
                     }
-                    finiteRepeat?.let { Text("Осталось: ${it.remaining} из ${it.total}", style = MaterialTheme.typography.bodySmall) }
-                    androidx.compose.material3.FilledTonalButton(onClick = { vm.player.startFiniteRepeat(count); close() },
-                        modifier = Modifier.fillMaxWidth()) { Text("Применить") }
-                    if (finiteRepeat != null) TextButton(onClick = { vm.player.cancelFiniteRepeat(); close() }) { Text("Остановить") }
+                    Text("Всего воспроизведений", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton(
+                            onClick = { count = (count - 1).coerceAtLeast(2) },
+                            enabled = count > 2,
+                            modifier = Modifier.size(44.dp), shape = CircleShape
+                        ) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                        Text("$count", Modifier.weight(1f),
+                            style = MaterialTheme.typography.headlineMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        FilledTonalIconButton(
+                            onClick = { count = (count + 1).coerceAtMost(99) },
+                            enabled = count < 99,
+                            modifier = Modifier.size(44.dp), shape = CircleShape
+                        ) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                    }
+                    finiteRepeat?.let {
+                        Text("Осталось: ${it.remaining} из ${it.total}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp))
+                    }
+                    Button(onClick = { vm.player.startFiniteRepeat(count); close() },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Применить") }
+                    if (finiteRepeat != null) {
+                        TextButton(onClick = { vm.player.cancelFiniteRepeat(); close() },
+                            modifier = Modifier.fillMaxWidth()) { Text("Остановить") }
+                    }
                 }
             }
         }
