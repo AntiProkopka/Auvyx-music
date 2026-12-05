@@ -1,6 +1,7 @@
 package com.nexus.music.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,17 +61,35 @@ internal fun MusicIdentityDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Default.KeyboardArrowLeft, "Назад") }
-                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            track?.title ?: artist?.name ?: "Твоя музыка в цифрах",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(track?.title ?: artist?.name ?: "Твоя музыка в цифрах",
-                        style = MaterialTheme.typography.headlineSmall)
-                    track?.let { Text(it.artist, color = colors.onSurfaceVariant) }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                            .background(colors.surfaceContainerLow).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         listOf("Всё время", "Месяц", "Год").forEachIndexed { index, label ->
-                            FilterChip(selected = period == index, onClick = { period = index },
-                                label = { Text(label) })
+                            val selected = period == index
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(50))
+                                    .background(if (selected) colors.primary else androidx.compose.ui.graphics.Color.Transparent)
+                                    .clickable { period = index }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant)
+                            }
                         }
                     }
                     val current = stats
@@ -87,9 +108,12 @@ internal fun MusicIdentityDialog(
                     if (current == null) CircularProgressIndicator()
                     else IdentityActivity(current)
                     Text("Достижения", style = MaterialTheme.typography.titleLarge)
-                    IdentityAchievement("Музыкальный путь", "Первое прослушивание", current?.let { it.starts > 0 })
-                    IdentityAchievement("На повторе", "Три запуска одного трека", current?.let { it.maxStartsForTrack >= 3 })
-                    IdentityAchievement("Свой звук", "Активный Sound DNA", current?.hasSoundProfile)
+                    IdentityAchievement("Музыкальный путь", "Первое прослушивание",
+                        current?.let { it.starts > 0 }, com.nexus.music.R.drawable.glass_history)
+                    IdentityAchievement("На повторе", "Три запуска одного трека",
+                        current?.let { it.maxStartsForTrack >= 3 }, com.nexus.music.R.drawable.glass_heartfill)
+                    IdentityAchievement("Свой звук", "Активный Sound DNA",
+                        current?.hasSoundProfile, com.nexus.music.R.drawable.glass_equalizer)
                     Spacer(Modifier.height(20.dp))
                 }
             }
@@ -151,10 +175,14 @@ private fun IdentityActivity(stats: IdentityStats) {
 }
 
 @Composable
-private fun IdentityAchievement(title: String, description: String, unlocked: Boolean?) {
+private fun IdentityAchievement(title: String, description: String, unlocked: Boolean?, icon: Int) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp),
+                tint = if (unlocked == true) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(description, style = MaterialTheme.typography.bodySmall,
